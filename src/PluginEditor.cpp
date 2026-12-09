@@ -627,7 +627,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
         content.addAndMakeVisible(label);
     };
 
-    setupDimCaption(stealModeCaption, "STEAL MODE");
+    setupDimCaption(stealModeCaption, "STEAL MODE FILTER+AMP");
     setupDimCaption(voicePhaseCaption, "VOICE PHASE");
 
     // The large column headers are gone; the first column uses a compact
