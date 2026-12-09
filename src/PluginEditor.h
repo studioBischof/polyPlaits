@@ -1,0 +1,141 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include "PluginProcessor.h"
+
+#include "UiTheme.h"
+#include "ui/PolyWidgets.h"
+
+using namespace polyui;
+
+#include <array>
+#include <cmath>
+#include <functional>
+#include <memory>
+#include <vector>
+
+class MacroSixEditor : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    explicit MacroSixEditor(MacroSixAudioProcessor&);
+    ~MacroSixEditor() override = default;
+
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    void toggleTheme();
+
+    juce::String selectedPresetName() const;
+    void syncPresetSelection();
+    void savePresetToFile(const juce::File& file);
+    void loadPresetFromFile(const juce::File& file);
+
+private:
+    void timerCallback() override;
+    void setTheme(int index, bool saveToState);
+    void updateModelText();
+    void updateHistoryButtons();
+    void applyTheme();
+    void setNumbersMode(int mode, bool saveToState);
+    void applyNumbersMode();
+
+    juce::File presetDirectory() const;
+    juce::File selectedPresetFile() const;
+    void refreshPresetList();
+    bool selectPresetByName(const juce::String& fileName);
+    void loadPreset(const juce::File& file);
+    void applyPresetLoad(const juce::File& file, const juce::ValueTree& state,
+                         int theme);
+    void writePreset(const juce::File& file);
+    void showSavePresetDialog();
+    void confirmOverwrite(const juce::File& file);
+
+    MacroSixAudioProcessor& processor;
+
+    MacroSixContent content;
+    FullscreenButton fullscreenButton;
+    LogoLabel titleLabel;
+    LogoLabel subtitleLabel;
+    int currentTheme = 0;
+    int numbersMode = 1;
+    bool hostStateSeen = false;
+    juce::String lastPresetProperty;
+    int presetLoadGeneration = 0;
+    MacroSixChoice* modelChoice = nullptr;
+    juce::TextButton lfoModeButton{ "Mono LFO" };
+    juce::TextButton lfoSyncButton{ "Synced" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
+        lfoModeAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
+        lfoSyncAttachment;
+    std::unique_ptr<MacroSixKnob> lfoDivisionKnob;
+    bool lastLfoSync = false;
+    juce::TextButton prevModelButton{ "<" };
+    juce::TextButton nextModelButton{ ">" };
+    FilterSubtypeChoice* filterSubtypeControl = nullptr;
+    int lastFilterType = -1;
+    juce::ComboBox presetBox;
+    juce::TextButton presetRescanButton{ "Rescan" };
+    juce::TextButton prevPresetButton{ "<" };
+    juce::TextButton nextPresetButton{ ">" };
+    juce::TextButton presetSaveButton{ "Save" };
+    juce::TextButton presetSaveAsButton{ "Save As" };
+    MacroSixPushButton latchButton{ "Latch" };
+    MacroSixPushButton killButton{ "Kill" };
+    juce::TextButton settingsButton{ "..." };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> latchAttachment;
+    juce::TextButton undoButton{ "<" };
+    juce::TextButton redoButton{ ">" };
+    juce::Label undoLabel;
+    juce::Label redoLabel;
+    std::vector<juce::File> presetFiles;
+    MacroSixKnob* masterVolume = nullptr;
+    std::unique_ptr<GuiSettingsOverlay> settingsOverlay;
+    std::unique_ptr<juce::Component> scope;
+    std::unique_ptr<juce::Component> levelMeter;
+
+    std::vector<std::unique_ptr<juce::Component>> controls;
+    std::array<std::vector<juce::Component*>, 5> columns;
+    std::array<juce::Label, 5> sectionLabels;
+
+    std::array<juce::ComboBox, 4> modSourceBox;
+    std::array<juce::ComboBox, 4> modDestBox;
+    juce::Label modSourceHeader;
+    juce::Label modDestHeader;
+    juce::Label modAmountHeader;
+    HorizontalSeparator modSeparator;
+    std::array<MacroSixSlider, 4> modAmountSlider;
+    std::array<juce::Label, 4> modAmountValue;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>, 4>
+        modSourceAttachment;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>, 4>
+        modDestAttachment;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4>
+        modAmountAttachment;
+
+    juce::TextEditor modelDescription;
+    juce::TextEditor harmonicsDescription;
+    juce::TextEditor timbreDescription;
+    juce::TextEditor morphDescription;
+    juce::Label tuningLabel;
+    juce::Label harmonicsTitle;
+    juce::Label timbreTitle;
+    juce::Label morphTitle;
+    juce::Label masterTitle;
+    juce::Label stealModeCaption;
+    juce::Label voicePhaseCaption;
+
+    MacroSixSectionFrame macroOscFrame { "MACRO OSC" };
+    MacroSixSectionFrame scopeFrame { "SCOPE" };
+    MacroSixSectionFrame filterFrame { "FILTER" };
+    MacroSixSectionFrame filterModsFrame { "FILTER MODS" };
+    MacroSixSectionFrame filterEnvFrame { "FILTER ENVELOPE" };
+    MacroSixSectionFrame ampEnvFrame { "AMP ENVELOPE" };
+    MacroSixSectionFrame lfoFrame { "LFO CONFIG" };
+    MacroSixSectionFrame modMatrixFrame { "MOD MATRIX" };
+    MacroSixSectionFrame voicesFrame { "VOICES" };
+    MacroSixSectionFrame voiceHoldFrame { "VOICE HOLD" };
+    MacroSixSectionFrame ampFrame { "AMP" };
+    int lastModel = -1;
+};

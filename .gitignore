@@ -1,0 +1,18 @@
+# Build output
+build/
+out/
+.vs/
+CMakeUserPresets.json
+
+# IDE / OS
+*.user
+*.suo
+*.VC.db
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Backups and temporary files
+*.bak
+*.old
+*.tmp
