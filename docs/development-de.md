@@ -206,12 +206,14 @@ Presets liegen als XML-Dateien in:
 Jede Sektion des Interfaces wird aus einer JSON-Datei aufgebaut:
 
 ```
-%USERPROFILE%\Documents\polyBraids\ui\*.json
+%USERPROFILE%\Documents\polyPlaits\ui\*.json
 ```
 
 Eine Datei pro Sektion: `voices`, `filter`, `filterEnv`, `ampEnv`, `lfo`,
 `voiceHold`, `amp`, `macroOsc`, `modMatrix`, `scope`. Dazu kommt
-`settings.json` mit den Texten des Optionen-Dialogs.
+`settings.json` mit den Texten des Optionen-Dialogs (`title`, `theme`,
+`valueLabels`, `hint`, `atari`, `inverse`, `dark`, `hidden`, `dragging`,
+`reload`, `close`); fehlende Eintraege werden durch die Defaults ersetzt.
 
 Verhalten:
 
