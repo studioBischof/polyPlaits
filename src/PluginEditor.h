@@ -89,6 +89,12 @@ private:
     juce::TextButton nextPresetButton{ ">" };
     juce::TextButton presetSaveButton{ "Save" };
     juce::TextButton presetSaveAsButton{ "Save As" };
+    MacroSixPushButton glideButton{ "Glide" };
+    MacroSixPushButton glideAlwaysButton{ "Always" };
+    std::unique_ptr<MacroSixKnob> glideTimeKnob;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> glideAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
+        glideAlwaysAttachment;
     MacroSixPushButton latchButton{ "Latch" };
     MacroSixPushButton killButton{ "Kill" };
     juce::TextButton settingsButton{ "..." };
@@ -107,19 +113,19 @@ private:
     std::array<std::vector<juce::Component*>, 5> columns;
     std::array<juce::Label, 5> sectionLabels;
 
-    std::array<juce::ComboBox, 4> modSourceBox;
-    std::array<juce::ComboBox, 4> modDestBox;
+    std::array<juce::ComboBox, 5> modSourceBox;
+    std::array<juce::ComboBox, 5> modDestBox;
     juce::Label modSourceHeader;
     juce::Label modDestHeader;
     juce::Label modAmountHeader;
     HorizontalSeparator modSeparator;
-    std::array<MacroSixSlider, 4> modAmountSlider;
-    std::array<juce::Label, 4> modAmountValue;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>, 4>
+    std::array<MacroSixSlider, 5> modAmountSlider;
+    std::array<juce::Label, 5> modAmountValue;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>, 5>
         modSourceAttachment;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>, 4>
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>, 5>
         modDestAttachment;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4>
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 5>
         modAmountAttachment;
 
     juce::Label tuningLabel;
@@ -131,14 +137,13 @@ private:
 
 
 
-    MacroSixSectionFrame voiceHoldFrame { "VOICE HOLD" };
-    MacroSixSectionFrame ampFrame { "AMP" };
 
     // Voices section built from ui/voices.json (defaults when missing).
     std::unique_ptr<UiSectionBuilder> voicesSection;
     std::unique_ptr<UiSectionBuilder> filterSection;
     std::unique_ptr<UiSectionBuilder> filterEnvSection;
     std::unique_ptr<UiSectionBuilder> ampEnvSection;
+    std::unique_ptr<UiSectionBuilder> glideSection;
     std::unique_ptr<UiSectionBuilder> voiceHoldSection;
     std::unique_ptr<UiSectionBuilder> ampSection;
     std::unique_ptr<UiSectionBuilder> lfoSection;
@@ -147,6 +152,17 @@ private:
     std::unique_ptr<UiSectionBuilder> scopeSection;
     std::unique_ptr<UiSectionBuilder> filterModsSection;
     std::unique_ptr<PresetNameDialog> presetDialog;
+
+    // Sequencer panel behind the AMP ENV section.
+    SectionTitleSwitch ampEnvTitleSwitch;
+    std::array<std::unique_ptr<MacroSixKnob>, 5> seqFaders;
+    std::unique_ptr<SeqStepLight> seqLight;
+    std::unique_ptr<SeqFaderStrip> seqStrip;
+    std::unique_ptr<MacroSixKnob> seqRangeKnob;
+    std::unique_ptr<MacroSixKnob> seqRateKnob;
+    int seqPanelMode = 0;
+    void setSeqPanelMode(int mode, bool store);
+    void layoutGlideRow(juce::Rectangle<int> frame);
     void layoutModelRow(juce::Rectangle<int> frame);
     void layoutModMatrixSection(juce::Rectangle<int> frame, const UiNodeSpec& node);
     juce::File voicesSectionFile() const;

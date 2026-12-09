@@ -173,6 +173,9 @@ public:
     }
 
     int readScopeSamples(float* dest, int maxSamples) const;
+
+    // Current step of the built-in sequencer (for the running light).
+    int getSeqStep() const noexcept { return seqIndex; }
     double getScopeSampleRate() const { return currentSampleRate; }
     float getScopeFrequency() const { return scopeFrequency.load(); }
     float consumeOutputPeak() { return outputPeak.exchange(0.0f, std::memory_order_acq_rel); }
@@ -246,6 +249,17 @@ private:
         float lfoFadeInc = 0.0f;
         float panMod = 0.0f;
         float ampGain = 1.0f;
+
+        // Depth of the modulation sources themselves (0..2, 1 = normal).
+        float lfoStrength = 1.0f;
+        float envAStrength = 1.0f;
+        float envFStrength = 1.0f;
+
+        // Portamento: current pitch in semitones and its ramp to the target.
+        float glideNote = 60.0f;
+        float glideTarget = 60.0f;
+        float glideStep = 0.0f;
+        float glideTimeScale = 1.0f;
         bool triggerModActive = true;
         int triggerModLockout = 0;
         bool plaitsModTriggerPending = false;
@@ -338,4 +352,15 @@ private:
     float readResampled(Voice& v);
     void resetFilter(Voice& v);
     void resetParaphonicFilter();
+    void startGlide(Voice& v, int midiNote);
+    int lastGlideNote = 60;
+    bool legatoGlideAvailable = false;
+
+    // Buchla-style step sequencer (lives behind AMP ENV).
+    float seqPhase = 0.0f;
+    int seqIndex = 0;
+    float seqValue = 0.0f;
+    float seqRateScale = 1.0f;
+    float seqRangeOffset = 0.0f;
+    float glideTimeScale = 1.0f;
 };

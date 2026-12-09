@@ -11,7 +11,7 @@ namespace polyui
 {
 
 // Bumped whenever the section schema changes in a breaking way.
-inline constexpr int uiSchemaVersion = 7;
+inline constexpr int uiSchemaVersion = 27;
 
 // Vocabulary
 //   section -> "title"    : the heading inside the section frame
@@ -47,8 +47,8 @@ inline UiSectionSpec defaultVoicesSection()
     UiSectionSpec s;
     s.id = "voices";
     s.title = "VOICES";
-    s.height = 264;
-    s.spaceAfterSectionTitle = 44;
+    s.height = 222;
+    s.spaceAfterSectionTitle = 30;
 
     auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
 
@@ -93,7 +93,6 @@ inline UiSectionSpec defaultVoicesSection()
         n.spaceBefore = 0;
         add(n);
     }
-
     return s;
 }
 
@@ -104,19 +103,19 @@ inline UiSectionSpec defaultFilterSection()
     UiSectionSpec s;
     s.id = "filter";
     s.title = "FILTER";
-    s.height = 236;
+    s.height = 276;
     s.spaceAfterSectionTitle = 20;
 
     auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
 
     { UiNodeSpec n; n.type = "choice"; n.parameter = "filterType"; n.height = 28; n.spaceBefore = 0; add(n); }
     { UiNodeSpec n; n.type = "slider"; n.parameter = "cutoff"; n.text = "Cutoff";
-      n.showTitle = true; n.height = 42; n.spaceBefore = 4; add(n); }
+      n.showTitle = true; n.height = 42; n.spaceBefore = 8; add(n); }
     { UiNodeSpec n; n.type = "slider"; n.parameter = "resonance"; n.text = "Resonance";
-      n.showTitle = true; n.height = 42; n.spaceBefore = 0; add(n); }
+      n.showTitle = true; n.height = 42; n.spaceBefore = 12; add(n); }
     { UiNodeSpec n; n.type = "slider"; n.parameter = "drive"; n.text = "Drive";
-      n.showTitle = true; n.height = 42; n.spaceBefore = 0; add(n); }
-    { UiNodeSpec n; n.type = "component"; n.componentId = "filterSubtype"; n.height = 46; n.spaceBefore = 0; add(n); }
+      n.showTitle = true; n.height = 42; n.spaceBefore = 12; add(n); }
+    { UiNodeSpec n; n.type = "component"; n.componentId = "filterSubtype"; n.height = 46; n.spaceBefore = 12; add(n); }
 
     return s;
 }
@@ -126,7 +125,7 @@ inline UiSectionSpec defaultFilterEnvSection()
     UiSectionSpec s;
     s.id = "filterEnv";
     s.title = "FILTER ENVELOPE";
-    s.height = 300;
+    s.height = 288;
     s.spaceAfterSectionTitle = 30;
 
     {
@@ -134,7 +133,7 @@ inline UiSectionSpec defaultFilterEnvSection()
         n.type = "vSliderRow";
         n.parameters = { "filterAttack", "filterDecay", "filterSustain", "filterRelease" };
         n.labels = { "A", "D", "S", "R" };
-        n.height = 210;
+        n.height = 196;
         n.spaceBefore = 0;
         s.children.push_back(n);
     }
@@ -152,12 +151,13 @@ inline UiSectionSpec defaultFilterEnvSection()
     return s;
 }
 
-inline UiSectionSpec defaultAmpEnvSection(int height = 302)
+inline UiSectionSpec defaultAmpEnvSection(int height = 0)
 {
     UiSectionSpec s;
     s.id = "ampEnv";
-    s.title = "AMP ENVELOPE";
-    s.height = height > 0 ? height : 302;
+    // The title row is drawn by the AMP ENV / SEQ switch in the editor.
+    s.title = "";
+    s.height = height > 0 ? height : 290;
     s.spaceAfterSectionTitle = 30;
 
     {
@@ -165,7 +165,7 @@ inline UiSectionSpec defaultAmpEnvSection(int height = 302)
         n.type = "vSliderRow";
         n.parameters = { "ampAttack", "ampDecay", "ampSustain", "ampRelease" };
         n.labels = { "A", "D", "S", "R" };
-        n.height = 202;
+        n.height = 190;
         n.spaceBefore = 0;
         s.children.push_back(n);
     }
@@ -185,13 +185,31 @@ inline UiSectionSpec defaultAmpEnvSection(int height = 302)
 
 
 
+inline UiSectionSpec defaultGlideSection()
+{
+    UiSectionSpec s;
+    s.id = "glide";
+    s.title = "GLIDE";
+    s.height = 80;
+    s.spaceAfterSectionTitle = 26;
+
+    // Two buttons and the time knob; the editor lays them out.
+    UiNodeSpec n;
+    n.type = "custom";
+    n.componentId = "glideRow";
+    n.height = 40;
+    n.spaceBefore = 0;
+    s.children.push_back(n);
+    return s;
+}
+
 inline UiSectionSpec defaultVoiceHoldSection()
 {
     UiSectionSpec s;
     s.id = "voiceHold";
     s.title = "VOICE HOLD";
-    s.height = 84;
-    s.spaceAfterSectionTitle = 32;
+    s.height = 70;
+    s.spaceAfterSectionTitle = 26;
 
     UiNodeSpec n;
     n.type = "componentRow";
@@ -202,13 +220,13 @@ inline UiSectionSpec defaultVoiceHoldSection()
     return s;
 }
 
-inline UiSectionSpec defaultAmpSection(int height = 238)
+inline UiSectionSpec defaultAmpSection(int height = 174)
 {
     UiSectionSpec s;
     s.id = "amp";
     s.title = "AMP";
-    s.height = height > 0 ? height : 238;
-    s.spaceAfterSectionTitle = 56;
+    s.height = height > 0 ? height : 174;
+    s.spaceAfterSectionTitle = 24;
 
     UiNodeSpec n;
     n.type = "knobRow";
@@ -217,6 +235,15 @@ inline UiSectionSpec defaultAmpSection(int height = 238)
     n.height = 64;
     n.spaceBefore = 0;
     s.children.push_back(n);
+
+    // Moves the whole voice mix left or right.
+    UiNodeSpec pan;
+    pan.type = "knobRow";
+    pan.parameters = { "pan" };
+    pan.labels = { "Pan" };
+    pan.height = 64;
+    pan.spaceBefore = 18;
+    s.children.push_back(pan);
     return s;
 }
 
@@ -225,7 +252,7 @@ inline UiSectionSpec defaultLfoSection()
     UiSectionSpec s;
     s.id = "lfo";
     s.title = "LFO CONFIG";
-    s.height = 320;
+    s.height = 272;
     s.spaceAfterSectionTitle = 22;
 
     auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
@@ -235,9 +262,9 @@ inline UiSectionSpec defaultLfoSection()
     { UiNodeSpec n; n.type = "componentRow"; n.parameters = { "lfoModeButton", "lfoSyncButton" };
       n.height = 28; n.spaceBefore = 4; add(n); }
     { UiNodeSpec n; n.type = "knobRow"; n.parameters = { "lfoRate", "lfoDelay" };
-      n.labels = { "LFO Rate", "LFO Delay" }; n.height = 64; n.spaceBefore = 32; add(n); }
+      n.labels = { "LFO Rate", "LFO Delay" }; n.height = 64; n.spaceBefore = 20; add(n); }
     { UiNodeSpec n; n.type = "knobRow"; n.parameters = { "lfoFade", "lfoFadeOut" };
-      n.labels = { "LFO Fade In", "LFO Fade Out" }; n.height = 64; n.spaceBefore = 32; add(n); }
+      n.labels = { "LFO Fade In", "LFO Fade Out" }; n.height = 64; n.spaceBefore = 8; add(n); }
 
     return s;
 }
@@ -259,18 +286,18 @@ inline UiSectionSpec defaultMacroOscSection(int height = 376)
     return s;
 }
 
-inline UiSectionSpec defaultModMatrixSection(int height = 282)
+inline UiSectionSpec defaultModMatrixSection(int height = 306)
 {
     UiSectionSpec s;
     s.id = "modMatrix";
     s.title = "MOD MATRIX";
-    s.height = height > 0 ? height : 282;
+    s.height = height > 0 ? height : 306;
     s.spaceAfterSectionTitle = 0;
 
     UiNodeSpec n;
     n.type = "custom";
     n.componentId = "modMatrix";
-    n.height = 282;
+    n.height = 306;
     n.labels = { "SOURCE", "DEST", "AMOUNT" };
     s.children.push_back(n);
     return s;
@@ -299,7 +326,7 @@ inline UiSectionSpec defaultFilterModsSection(int height = 0)
     UiSectionSpec s;
     s.id = "filterMods";
     s.title = "FILTER MODS";
-    s.height = height > 0 ? height : 366;
+    s.height = height > 0 ? height : 302;
     s.spaceAfterSectionTitle = 32;
 
     {

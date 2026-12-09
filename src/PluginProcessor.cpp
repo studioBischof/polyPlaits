@@ -9,11 +9,12 @@
 
 namespace
 {
-constexpr const char* kModSourceIds[4] = { "mod1Source", "mod2Source", "mod3Source",
-                                           "mod4Source" };
-constexpr const char* kModDestIds[4] = { "mod1Dest", "mod2Dest", "mod3Dest", "mod4Dest" };
-constexpr const char* kModAmountIds[4] = { "mod1Amount", "mod2Amount", "mod3Amount",
-                                           "mod4Amount" };
+constexpr const char* kModSourceIds[5] = { "mod1Source", "mod2Source", "mod3Source",
+                                           "mod4Source", "mod5Source" };
+constexpr const char* kModDestIds[5] = { "mod1Dest", "mod2Dest", "mod3Dest",
+                                          "mod4Dest", "mod5Dest" };
+constexpr const char* kModAmountIds[5] = { "mod1Amount", "mod2Amount", "mod3Amount",
+                                           "mod4Amount", "mod5Amount" };
 
 float nextNoiseSample(uint32_t& state)
 {
@@ -68,6 +69,10 @@ MacroSixAudioProcessor::MacroSixAudioProcessor()
             defaultPresetLoaded = true;
         }
     }
+
+    // Written into new states and presets so old destination indices are only
+    // remapped once.
+    apvts.state.setProperty("modMatrixOrder", 8, nullptr);
 }
 
 static const juce::StringArray& plaitsModelNames()
@@ -287,13 +292,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
         juce::ParameterID{"ampEnvMode", 1}, "Amp Envelope Mode",
         juce::StringArray{"Analog Fast", "Digital Fast", "Analog Slow", "Digital Slow"}, 0));
 
-    const juce::StringArray modSources{ "None", "Mod Wheel", "Velocity", "Aftertouch",
-                                        "LFO", "Amp Env", "Filter Env", "Random1" };
-    const juce::StringArray modDests{ "None", "Harmonics", "Timbre", "Morph", "Cutoff",
-                                      "Resonance", "Pan", "Pitch", "Amp",
-                                      "Trigger", "Noise", "Fine" };
-
-    for (int m = 1; m <= 4; ++m)
+    // Short names, "None" first, rest alphabetical. "ENV A" / "ENV F" match
+    // the destination list.
+    const juce::StringArray modSources{ "None", "AT", "ENV A", "ENV F",
+                                        "LFO", "MODW", "RAND", "SEQ", "VEL" };
+    // "None" stays first, the rest is alphabetical.
+    const juce::StringArray modDests{ "None", "Amp", "Cutoff", "ENV A", "ENV F",
+                                      "Fine", "Harmonics", "LFO", "Morph", "Noise",
+                                      "Notes", "Pan", "Pitch", "Range", "Rate", "Resonance",
+                                      "Timbre",
+                                      "Time", "Trigger" };
+    for (int m = 1; m <= 5; ++m)
     {
         const auto prefix = juce::String("mod") + juce::String(m);
 
@@ -318,6 +327,43 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
     layout.add(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{"spread", 1}, "Pan Spread",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.0f));
+
+    // Global pan offset: shifts the stereo position of the whole voice mix.
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{"pan", 1}, "Pan",
+        juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), 0.0f));
+
+    // Portamento.
+    layout.add(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID{"glide", 1}, "Glide", false));
+
+    layout.add(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID{"glideAlways", 1}, "Glide Always", false));
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{"glideTime", 1}, "Glide Time",
+        juce::NormalisableRange<float>(0.0f, 2.0f, 0.001f), 0.1f));
+
+    // Buchla-style 5-step sequencer (shown behind AMP ENV).
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{"seqRate", 1}, "Sequencer Rate",
+        juce::NormalisableRange<float>(0.1f, 30.0f, 0.01f, 0.4f), 2.0f));
+
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{"seqRange", 1}, "Sequencer Range",
+        juce::NormalisableRange<float>(1.0f, 5.0f, 1.0f), 5.0f));
+
+    for (int i = 1; i <= 5; ++i)
+    {
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{"seqStep" + juce::String(i), 1},
+            "Sequencer Step " + juce::String(i),
+            juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.5f));
+
+        layout.add(std::make_unique<juce::AudioParameterBool>(
+            juce::ParameterID{"seqStepOn" + juce::String(i), 1},
+            "Sequencer Step " + juce::String(i) + " On", true));
+    }
 
 
     return layout;
@@ -461,6 +507,14 @@ void MacroSixAudioProcessor::resetParaphonicFilter()
 
 void MacroSixAudioProcessor::startNote(int midiNote, float velocity)
 {
+    // Remember whether a note is already sounding before this note touches a
+    // voice; a stolen voice counts as legato too (mono glide).
+    legatoGlideAvailable = false;
+
+    for (auto& v : voices)
+        if (v.active && v.env.isActive())
+            legatoGlideAvailable = true;
+
     int index = -1;
 
     const int voiceCount =
@@ -562,6 +616,7 @@ void MacroSixAudioProcessor::startNote(int midiNote, float velocity)
         v.pendingNote = -1;
         v.note = midiNote;
         v.velocity = velocity;
+        startGlide(v, midiNote);
         v.velocitySmooth.setTargetValue(velocity);
         v.lfoOutGain = 1.0f;
         v.lfoFadingOut = false;
@@ -609,12 +664,38 @@ void MacroSixAudioProcessor::startNote(int midiNote, float velocity)
     startVoiceNow(v, midiNote, velocity);
 }
 
+void MacroSixAudioProcessor::startGlide(Voice& v, int midiNote)
+{
+    const bool glideOn = apvts.getRawParameterValue("glide")->load() > 0.5f;
+    const bool always = apvts.getRawParameterValue("glideAlways")->load() > 0.5f;
+    const float timeSec =
+        apvts.getRawParameterValue("glideTime")->load() * glideTimeScale;
+
+
+    if (glideOn && timeSec > 0.0005f && (always || legatoGlideAvailable))
+    {
+        v.glideNote = (float)lastGlideNote;
+        v.glideTarget = (float)midiNote;
+        v.glideStep = (v.glideTarget - v.glideNote)
+                      / (timeSec * (float)juce::jmax(1.0, currentSampleRate));
+    }
+    else
+    {
+        v.glideNote = (float)midiNote;
+        v.glideTarget = (float)midiNote;
+        v.glideStep = 0.0f;
+    }
+
+    lastGlideNote = midiNote;
+}
+
 void MacroSixAudioProcessor::startVoiceNow(Voice& v, int midiNote, float velocity, bool fadeIn,
                                            int fillSamples)
 {
     v.active = true;
     v.note = midiNote;
     v.velocity = velocity;
+    startGlide(v, midiNote);
 
     v.stealing = false;
     v.stealFadeGain = 1.0f;
@@ -843,6 +924,8 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
 
     constexpr int maxVoices = kMaxVoices;
     const float spread = apvts.getRawParameterValue("spread")->load();
+    const float panOffset = juce::jlimit(
+        -1.0f, 1.0f, apvts.getRawParameterValue("pan")->load());
     const float gainDb = apvts.getRawParameterValue("gain")->load();
     const float gain = juce::Decibels::decibelsToGain(gainDb);
 
@@ -1009,11 +1092,11 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     const float fineTuningCents =
         apvts.getRawParameterValue("fineTuning")->load();
 
-    std::array<int, 4> modSource{};
-    std::array<int, 4> modDest{};
-    std::array<float, 4> modAmount{};
+    std::array<int, 5> modSource{};
+    std::array<int, 5> modDest{};
+    std::array<float, 5> modAmount{};
 
-    for (int m = 0; m < 4; ++m)
+    for (int m = 0; m < 5; ++m)
     {
         modSource[(size_t)m] =
             (int)apvts.getRawParameterValue(kModSourceIds[m])->load();
@@ -1271,6 +1354,59 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     {
         const int n = juce::jmin(filterChunk, numSamples - offset);
 
+        // Buchla-style step sequencer (shown behind AMP ENV).
+        {
+            const float rate = juce::jlimit(
+                0.05f, 40.0f,
+                apvts.getRawParameterValue("seqRate")->load() * seqRateScale);
+            int steps = juce::jlimit(
+                1, 5,
+                (int)std::lround(apvts.getRawParameterValue("seqRange")->load()
+                                 + seqRangeOffset * 4.0f));
+
+            // The range follows the switched-on lights: the loop ends after the
+            // last enabled step.
+            int highestOn = 0;
+
+            for (int i = 0; i < steps; ++i)
+                if (apvts.getRawParameterValue(
+                        "seqStepOn" + juce::String(i + 1))->load() > 0.5f)
+                    highestOn = i + 1;
+
+            if (highestOn > 0)
+                steps = highestOn;
+
+            seqPhase += rate * (float)n / (float)juce::jmax(1.0, currentSampleRate);
+
+            if (seqPhase >= 1.0f)
+            {
+                seqPhase -= std::floor(seqPhase);
+
+                // Advance to the next step that is switched on.
+                for (int tries = 1; tries <= 5; ++tries)
+                {
+                    const int candidate = (seqIndex + tries) % steps;
+                    const bool enabled =
+                        apvts.getRawParameterValue(
+                            "seqStepOn" + juce::String(candidate + 1))
+                            ->load() > 0.5f;
+
+                    if (enabled)
+                    {
+                        seqIndex = candidate;
+                        break;
+                    }
+                }
+            }
+
+            if (seqIndex >= steps)
+                seqIndex = 0;
+
+            seqValue = apvts.getRawParameterValue(
+                           "seqStep" + juce::String(seqIndex + 1))
+                           ->load();
+        }
+
         int paraMaster = -1;
 
         if (paraphonic)
@@ -1409,33 +1545,43 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
             float triggerMod = 0.0f;
             float noiseMod = 0.0f;
             float fineMod = 0.0f;
+            float lfoStrengthMod = 0.0f;
+            float envAStrengthMod = 0.0f;
+            float envFStrengthMod = 0.0f;
+            float glideTimeMod = 0.0f;
+            float seqRangeMod = 0.0f;
+            float seqRateMod = 0.0f;
+            float notesMod = 0.0f;
 
-            for (int m = 0; m < 4; ++m)
+            for (int m = 0; m < 5; ++m)
             {
                 float sourceValue = 0.0f;
 
                 switch (modSource[(size_t)m])
                 {
-                case 1:
-                    sourceValue = modWheel;
-                    break;
-                case 2:
-                    sourceValue = v.velocity;
-                    break;
-                case 3:
+                case 1:     // AT
                     sourceValue = aftertouch;
                     break;
-                case 4:
-                    sourceValue = lfoNorm;
+                case 2:     // ENV A
+                    sourceValue = v.env.currentLevel() * v.envAStrength;
                     break;
-                case 5:
-                    sourceValue = v.env.currentLevel();
+                case 3:     // ENV F
+                    sourceValue = filterEnvValue * v.envFStrength;
                     break;
-                case 6:
-                    sourceValue = filterEnvValue;
+                case 4:     // LFO
+                    sourceValue = lfoNorm * v.lfoStrength;
                     break;
-                case 7:
+                case 5:     // MODW
+                    sourceValue = modWheel;
+                    break;
+                case 6:     // RAND
                     sourceValue = v.random1Value;
+                    break;
+                case 7:     // SEQ
+                    sourceValue = seqValue;
+                    break;
+                case 8:     // VEL
+                    sourceValue = v.velocity;
                     break;
                 default:
                     break;
@@ -1445,43 +1591,75 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
 
                 switch (modDest[(size_t)m])
                 {
-                case 1:
-                    harmonicsMod += value;
-                    break;
-                case 2:
-                    timbreMod += value;
-                    break;
-                case 3:
-                    morphMod += value;
-                    break;
-                case 4:
-                    cutoffMod += value;
-                    break;
-                case 5:
-                    resonanceMod += value;
-                    break;
-                case 6:
-                    panMod += value;
-                    break;
-                case 7:
-                    pitchMod += value;
-                    break;
-                case 8:
+                case 1:    // Amp
                     ampMod += value;
                     break;
-                case 9:
-                    triggerMod += value;
+                case 2:    // Cutoff
+                    cutoffMod += value;
                     break;
-                case 10:
+                case 3:    // ENV A
+                    envAStrengthMod += value;
+                    break;
+                case 4:    // ENV F
+                    envFStrengthMod += value;
+                    break;
+                case 5:    // Fine
+                    fineMod += value;
+                    break;
+                case 6:    // Harmonics
+                    harmonicsMod += value;
+                    break;
+                case 7:    // LFO
+                    lfoStrengthMod += value;
+                    break;
+                case 8:    // Morph
+                    morphMod += value;
+                    break;
+                case 9:    // Noise
                     noiseMod += value;
                     break;
-                case 11:
-                    fineMod += value;
+                case 10:    // Notes
+                    notesMod += value;
+                    break;
+                case 11:    // Pan
+                    panMod += value;
+                    break;
+                case 12:    // Pitch
+                    pitchMod += value;
+                    break;
+                case 13:    // Range
+                    seqRangeMod += value;
+                    break;
+                case 14:    // Rate
+                    seqRateMod += value;
+                    break;
+                case 15:    // Resonance
+                    resonanceMod += value;
+                    break;
+                case 16:    // Timbre
+                    timbreMod += value;
+                    break;
+                case 17:    // Time
+                    glideTimeMod += value;
+                    break;
+                case 18:    // Trigger
+                    triggerMod += value;
                     break;
                 default:
                     break;
                 }
             }
+
+            // Depth of the sources for the next sample.
+            v.lfoStrength = juce::jlimit(0.0f, 2.0f, 1.0f + lfoStrengthMod);
+            v.envAStrength = juce::jlimit(0.0f, 2.0f, 1.0f + envAStrengthMod);
+            v.envFStrength = juce::jlimit(0.0f, 2.0f, 1.0f + envFStrengthMod);
+
+            v.glideTimeScale = juce::jlimit(0.0f, 2.0f, 1.0f + glideTimeMod);
+            glideTimeScale = v.glideTimeScale;
+
+            seqRangeOffset = seqRangeMod;
+            seqRateScale = juce::jlimit(0.05f, 4.0f, 1.0f + seqRateMod);
 
             const bool triggerGate = triggerMod > 0.5f;
             if (v.triggerModLockout > 0)
@@ -1501,11 +1679,21 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
             v.timbreValue = juce::jlimit(0.0f, 1.0f, timbre + timbreMod);
             v.morphValue = juce::jlimit(0.0f, 1.0f, morph + morphMod);
 
+            if (v.glideNote != v.glideTarget)
+            {
+                v.glideNote += v.glideStep * (float)n;
+
+                if ((v.glideStep > 0.0f && v.glideNote >= v.glideTarget)
+                    || (v.glideStep < 0.0f && v.glideNote <= v.glideTarget))
+                    v.glideNote = v.glideTarget;
+            }
+
             v.plaitsPitchOffset = pitchMod * 24.0f;
             v.plaitsNote = juce::jlimit(
                 -24.0f, 151.99f,
-                (float)v.note + v.plaitsPitchOffset + tuningOctaves * 12.0f
-                + fineTuningCents * 0.01f + fineMod * 2.0f);
+                v.glideNote + v.plaitsPitchOffset + tuningOctaves * 12.0f
+                + fineTuningCents * 0.01f + fineMod * 2.0f
+                + std::round(notesMod * 24.0f));
 
             v.panMod = panMod;
             v.ampGain = juce::jlimit(0.0f, 2.0f, 1.0f + ampMod);
@@ -1519,7 +1707,7 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
                 juce::jlimit(0.0f, 1.0f, resonance + resonanceMod);
 
             float targetNoteNum = 12.0f * std::log2(effectiveCutoffHz / 440.0f)
-                                  + keytrack * (float)(v.note - 60)
+                                  + keytrack * (v.glideNote - 60.0f)
                                   + velocityToCutoff * v.velocity * 120.0f
                                   + filterEnvAmount * filterEnvValue * 120.0f
                                   + lfoOctaves * 12.0f
@@ -1739,7 +1927,7 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
                                     - 1.0f);
                 }
 
-                pan = juce::jlimit(-1.0f, 1.0f, pan + v.panMod);
+                pan = juce::jlimit(-1.0f, 1.0f, pan + v.panMod + panOffset);
 
                 const float gl = std::sqrt(0.5f * (1.0f - pan));
                 const float gr = std::sqrt(0.5f * (1.0f + pan));
@@ -1777,8 +1965,12 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
                                         std::memory_order_release);
                 }
 
-                l = filtered;
-                r = filtered;
+                // Balance law: centre stays unity, the opposite side fades out.
+                const float gl = panOffset <= 0.0f ? 1.0f : 1.0f - panOffset;
+                const float gr = panOffset >= 0.0f ? 1.0f : 1.0f + panOffset;
+
+                l = filtered * gl;
+                r = filtered * gr;
             }
 
             const float g = gainSmooth.getNextValue();
@@ -2017,6 +2209,184 @@ void MacroSixAudioProcessor::loadState(const juce::ValueTree& state)
         }
     }
 
+    // The modulation destinations were sorted alphabetically and "Mod" was
+    // replaced by LFO / ENV A / ENV F; older states keep the previous indices.
+    if ((int)apvts.state.getProperty("modMatrixOrder", 0) < 2)
+    {
+        static constexpr int legacyDest[] = { 0, 6, 13, 8, 2, 12, 10, 11, 1, 14, 9, 5 };
+
+        for (int m = 1; m <= 4; ++m)
+        {
+            const auto id = "mod" + juce::String(m) + "Dest";
+
+            if (auto* param = apvts.getParameter(id))
+            {
+                const int oldIndex = juce::jlimit(
+                    0, 11, (int)apvts.getRawParameterValue(id)->load());
+
+                param->setValueNotifyingHost(
+                    param->convertTo0to1((float)legacyDest[oldIndex]));
+            }
+        }
+    }
+
+    // The sources were renamed and sorted as well.
+    if ((int)apvts.state.getProperty("modMatrixOrder", 0) < 3)
+    {
+        static constexpr int legacySource[] = { 0, 5, 7, 1, 4, 2, 3, 6 };
+
+        for (int m = 1; m <= 4; ++m)
+        {
+            const auto id = "mod" + juce::String(m) + "Source";
+
+            if (auto* param = apvts.getParameter(id))
+            {
+                const int oldIndex = juce::jlimit(
+                    0, 7, (int)apvts.getRawParameterValue(id)->load());
+
+                param->setValueNotifyingHost(
+                    param->convertTo0to1((float)legacySource[oldIndex]));
+            }
+        }
+    }
+
+    // "None" now sits in its alphabetical place in both lists.
+    if ((int)apvts.state.getProperty("modMatrixOrder", 0) < 4)
+    {
+        static constexpr int noneDest[] = { 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14 };
+        static constexpr int noneSource[] = { 5, 0, 1, 2, 3, 4, 6, 7 };
+
+        for (int m = 1; m <= 4; ++m)
+        {
+            const auto suffix = juce::String(m);
+            const auto destId = "mod" + suffix + "Dest";
+            const auto sourceId = "mod" + suffix + "Source";
+
+            if (auto* param = apvts.getParameter(destId))
+            {
+                const int oldIndex = juce::jlimit(
+                    0, 14, (int)apvts.getRawParameterValue(destId)->load());
+
+                param->setValueNotifyingHost(
+                    param->convertTo0to1((float)noneDest[oldIndex]));
+            }
+
+            if (auto* param = apvts.getParameter(sourceId))
+            {
+                const int oldIndex = juce::jlimit(
+                    0, 7, (int)apvts.getRawParameterValue(sourceId)->load());
+
+                param->setValueNotifyingHost(
+                    param->convertTo0to1((float)noneSource[oldIndex]));
+            }
+        }
+    }
+
+    // "None" goes back to the top of both lists.
+    if ((int)apvts.state.getProperty("modMatrixOrder", 0) < 5)
+    {
+        static constexpr int noneFirstDest[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 10, 11, 12, 13, 14 };
+        static constexpr int noneFirstSource[] = { 1, 2, 3, 4, 5, 0, 6, 7 };
+
+        for (int m = 1; m <= 4; ++m)
+        {
+            const auto suffix = juce::String(m);
+            const auto destId = "mod" + suffix + "Dest";
+            const auto sourceId = "mod" + suffix + "Source";
+
+            if (auto* param = apvts.getParameter(destId))
+            {
+                const int oldIndex = juce::jlimit(
+                    0, 14, (int)apvts.getRawParameterValue(destId)->load());
+
+                param->setValueNotifyingHost(
+                    param->convertTo0to1((float)noneFirstDest[oldIndex]));
+            }
+
+            if (auto* param = apvts.getParameter(sourceId))
+            {
+                const int oldIndex = juce::jlimit(
+                    0, 7, (int)apvts.getRawParameterValue(sourceId)->load());
+
+                param->setValueNotifyingHost(
+                    param->convertTo0to1((float)noneFirstSource[oldIndex]));
+            }
+        }
+    }
+
+    // "Time" was inserted before "Trigger", which shifts its index by one.
+    if ((int)apvts.state.getProperty("modMatrixOrder", 0) < 6)
+    {
+        static constexpr int timeDest[] = { 0,1,2,3,4,5,6,7,8,9,10,11,12,13,15,14 };
+
+        for (int m = 1; m <= 4; ++m)
+        {
+            const auto id = "mod" + juce::String(m) + "Dest";
+
+            if (auto* param = apvts.getParameter(id))
+            {
+                const int oldIndex = juce::jlimit(
+                    0, 15, (int)apvts.getRawParameterValue(id)->load());
+
+                param->setValueNotifyingHost(
+                    param->convertTo0to1((float)timeDest[oldIndex]));
+            }
+        }
+    }
+
+    // SEQ joined the source list, Range/Rate joined the destinations.
+    if ((int)apvts.state.getProperty("modMatrixOrder", 0) < 7)
+    {
+        static constexpr int seqDest[] = { 0,1,2,3,4,5,6,7,8,9,10,11,14,15,16,17,12,13 };
+        static constexpr int seqSource[] = { 0, 1, 2, 3, 4, 5, 6, 8 };
+
+        for (int m = 1; m <= 4; ++m)
+        {
+            const auto suffix = juce::String(m);
+            const auto destId = "mod" + suffix + "Dest";
+            const auto sourceId = "mod" + suffix + "Source";
+
+            if (auto* param = apvts.getParameter(destId))
+            {
+                const int oldIndex = juce::jlimit(
+                    0, 17, (int)apvts.getRawParameterValue(destId)->load());
+
+                param->setValueNotifyingHost(
+                    param->convertTo0to1((float)seqDest[oldIndex]));
+            }
+
+            if (auto* param = apvts.getParameter(sourceId))
+            {
+                const int oldIndex = juce::jlimit(
+                    0, 7, (int)apvts.getRawParameterValue(sourceId)->load());
+
+                param->setValueNotifyingHost(
+                    param->convertTo0to1((float)seqSource[oldIndex]));
+            }
+        }
+    }
+
+    // "Notes" joined the destinations.
+    if ((int)apvts.state.getProperty("modMatrixOrder", 0) < 8)
+    {
+        static constexpr int notesDest[] = { 0,1,2,3,4,5,6,7,8,9,11,12,13,14,15,16,17,18,10 };
+
+        for (int m = 1; m <= 5; ++m)
+        {
+            const auto id = "mod" + juce::String(m) + "Dest";
+
+            if (auto* param = apvts.getParameter(id))
+            {
+                const int oldIndex = juce::jlimit(
+                    0, 17, (int)apvts.getRawParameterValue(id)->load());
+
+                param->setValueNotifyingHost(
+                    param->convertTo0to1((float)notesDest[oldIndex]));
+            }
+        }
+    }
+
+    apvts.state.setProperty("modMatrixOrder", 8, nullptr);
     apvts.state.setProperty("ladderOrder", 2, nullptr);
     apvts.state.setProperty("lfoShapeOrder", 2, nullptr);
     apvts.state.setProperty("harmonicsOrder", 2, nullptr);

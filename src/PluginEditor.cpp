@@ -79,17 +79,16 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     setLookAndFeel(&squareLookAndFeel());
     setResizable(true, true);
     setResizeLimits(1040, 620, 3840, 2400);
-    setSize(1180, 720);
+    setSize(1220, 696);
 
     numbersMode = juce::jlimit(
         0, 1, (int)processor.apvts.state.getProperty("numbersMode", 1));
 
     addAndMakeVisible(content);
-    content.setBounds(0, 0, 1180, 720);
+    content.setBounds(0, 0, 1220, 696);
 
     // Section frames sit behind the controls and define the TOS-style grid.
-    for (auto* frame : { &voiceHoldFrame, &ampFrame })
-        content.addAndMakeVisible(*frame);
+
 
     titleLabel.setText("polyPlaits", juce::dontSendNotification);
     titleLabel.setFont(juce::Font(juce::FontOptions(26.0f, juce::Font::bold)));
@@ -254,7 +253,77 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
                             defaultFilterEnvSection());
 
     ampEnvSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
-    ampEnvSection->build(uiSectionFile("ampEnv.json"), "ampEnv", defaultAmpEnvSection(322));
+    ampEnvSection->build(uiSectionFile("ampEnv.json"), "ampEnv", defaultAmpEnvSection(310));
+
+    glideSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
+    glideSection->registerComponent("glideButton", &glideButton);
+    glideSection->registerComponent("glideAlwaysButton", &glideAlwaysButton);
+    glideSection->registerComponent("glideTimeKnob", glideTimeKnob.get());
+    glideSection->registerCustomLayout(
+        "glideRow", [this](juce::Rectangle<int> r, const UiNodeSpec&)
+        { layoutGlideRow(r); });
+    glideSection->build(uiSectionFile("glide.json"), "glide", defaultGlideSection());
+
+    // AMP ENV / SEQ: the title switches the panel, the sequencer hides behind it.
+    ampEnvTitleSwitch.setTitles("AMP ENV", "SEQUENCER");
+    ampEnvTitleSwitch.onSelect = [this](int index) { setSeqPanelMode(index, true); };
+    content.addAndMakeVisible(ampEnvTitleSwitch);
+
+    for (int i = 0; i < 5; ++i)
+    {
+        seqFaders[(size_t)i] = std::make_unique<MacroSixKnob>(
+            processor.apvts, "seqStep" + juce::String(i + 1), "",
+            MacroSixKnobStyle::Vertical);
+        seqFaders[(size_t)i]->setLabelVisible(false);
+        seqFaders[(size_t)i]->onDragText = [this](const juce::String& valueText)
+        {
+            // Hide the running light while a step shows its value.
+            if (seqLight != nullptr)
+                seqLight->setAlpha(valueText.isEmpty() ? 1.0f : 0.0f);
+        };
+        content.addAndMakeVisible(*seqFaders[(size_t)i]);
+    }
+
+    seqStrip = std::make_unique<SeqFaderStrip>();
+    seqStrip->onPaintValue = [this](int step, float value)
+    {
+        if (auto* param = processor.apvts.getParameter(
+                "seqStep" + juce::String(step + 1)))
+            param->setValueNotifyingHost(param->convertTo0to1(value));
+    };
+    content.addAndMakeVisible(*seqStrip);
+
+    seqLight = std::make_unique<SeqStepLight>(
+        [this] { return processor.getSeqStep(); });
+    seqLight->isStepEnabled = [this](int step)
+    {
+        if (auto* param = processor.apvts.getRawParameterValue(
+                "seqStepOn" + juce::String(step + 1)))
+            return param->load() > 0.5f;
+
+        return true;
+    };
+    seqLight->onStepClicked = [this](int step)
+    {
+        if (auto* param = processor.apvts.getParameter(
+                "seqStepOn" + juce::String(step + 1)))
+            param->setValueNotifyingHost(param->getValue() > 0.5f ? 0.0f : 1.0f);
+
+        if (seqLight != nullptr)
+            seqLight->repaint();
+    };
+    content.addAndMakeVisible(*seqLight);
+
+    seqRangeKnob = std::make_unique<MacroSixKnob>(
+        processor.apvts, "seqRange", "Range", MacroSixKnobStyle::Rotary);
+    seqRateKnob = std::make_unique<MacroSixKnob>(
+        processor.apvts, "seqRate", "Rate", MacroSixKnobStyle::Rotary);
+    content.addAndMakeVisible(*seqRangeKnob);
+    content.addAndMakeVisible(*seqRateKnob);
+
+    setSeqPanelMode(
+        (int)processor.apvts.state.getProperty("seqPanel", 0), false);
+
 
     voiceHoldSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     voiceHoldSection->registerComponent("latchButton", &latchButton);
@@ -263,7 +332,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
                             defaultVoiceHoldSection());
 
     ampSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
-    ampSection->build(uiSectionFile("amp.json"), "amp", defaultAmpSection(258));
+    ampSection->build(uiSectionFile("amp.json"), "amp", defaultAmpSection(194));
 
     lfoSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     lfoSection->registerComponent("lfoModeButton", &lfoModeButton);
@@ -321,7 +390,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
                                                   const UiNodeSpec& node)
                                            { layoutModMatrixSection(r, node); });
     modMatrixSection->build(uiSectionFile("modMatrix.json"), "modMatrix",
-                            defaultModMatrixSection(302));
+                            defaultModMatrixSection(326));
 
     scopeSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     scopeSection->registerCustomLayout("scope",
@@ -333,11 +402,11 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
                                                                 r.getWidth() - 16,
                                                                 r.getHeight() - 26);
                                        });
-    scopeSection->build(uiSectionFile("scope.json"), "scope", defaultScopeSection(186));
+    scopeSection->build(uiSectionFile("scope.json"), "scope", defaultScopeSection(162));
 
     filterModsSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     filterModsSection->build(uiSectionFile("filterMods.json"), "filterMods",
-                             defaultFilterModsSection(386));
+                             defaultFilterModsSection(322));
 
     const int initialFilterType =
         juce::jlimit(0, 5, (int)processor.apvts.getRawParameterValue("filterType")->load());
@@ -349,6 +418,23 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
 
     // The voices section is built from ui/voices.json (falling back to the
     // built-in default), so text and spacing can change without recompiling.
+    // Glide: two buttons and a time knob live inside the VOICES section.
+    glideTimeKnob = std::make_unique<MacroSixKnob>(
+        processor.apvts, "glideTime", "Time", MacroSixKnobStyle::Rotary);
+    glideButton.setTooltip("Enable glide");
+    glideButton.setClickingTogglesState(true);
+    glideAlwaysButton.setTooltip("Glide on every note, not only when notes overlap");
+    glideAlwaysButton.setClickingTogglesState(true);
+    content.addAndMakeVisible(glideButton);
+    content.addAndMakeVisible(glideAlwaysButton);
+    content.addAndMakeVisible(*glideTimeKnob);
+    glideAttachment =
+        std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+            processor.apvts, "glide", glideButton);
+    glideAlwaysAttachment =
+        std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+            processor.apvts, "glideAlways", glideAlwaysButton);
+
     voicesSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     voicesSection->build(voicesSectionFile(), "voices", defaultVoicesSection());
 
@@ -531,13 +617,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     installFactoryPresets();
     refreshPresetList();
 
-    const juce::StringArray modSources{ "None", "Mod Wheel", "Velocity", "Aftertouch",
-                                        "LFO", "Amp Env", "Filter Env", "Random1" };
-    const juce::StringArray modDests{ "None", "Harmonics", "Timbre", "Morph", "Cutoff",
-                                      "Resonance", "Pan", "Pitch", "Amp",
-                                      "Trigger", "Noise" };
-
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 5; ++i)
     {
         const auto prefix = juce::String("mod") + juce::String(i + 1);
 
@@ -547,7 +627,10 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
         src.setColour(juce::ComboBox::outlineColourId, outline);
         src.setColour(juce::ComboBox::arrowColourId, accent);
         src.setLookAndFeel(&squareLookAndFeel());
-        src.addItemList(modSources, 1);
+        // The item list comes from the parameter, so UI and DSP can never differ.
+        if (auto* sourceParam = dynamic_cast<juce::AudioParameterChoice*>(
+                processor.apvts.getParameter(prefix + "Source")))
+            src.addItemList(sourceParam->getAllValueStrings(), 1);
         src.setTooltip("Mod source");
         setComboTextFont(src, 10.0f);
         content.addAndMakeVisible(src);
@@ -561,7 +644,9 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
         dst.setColour(juce::ComboBox::outlineColourId, outline);
         dst.setColour(juce::ComboBox::arrowColourId, accent);
         dst.setLookAndFeel(&squareLookAndFeel());
-        dst.addItemList(modDests, 1);
+        if (auto* destParam = dynamic_cast<juce::AudioParameterChoice*>(
+                processor.apvts.getParameter(prefix + "Dest")))
+            dst.addItemList(destParam->getAllValueStrings(), 1);
         dst.setTooltip("Mod destination");
         setComboTextFont(dst, 10.0f);
         content.addAndMakeVisible(dst);
@@ -859,6 +944,9 @@ void MacroSixEditor::applyNumbersMode()
     if (lfoDivisionKnob != nullptr)
         lfoDivisionKnob->setValuesEnabled(showValues);
 
+    if (glideTimeKnob != nullptr)
+        glideTimeKnob->setValuesEnabled(showValues);
+
     for (auto& label : modAmountValue)
         label.setVisible(false);
 }
@@ -1047,6 +1135,7 @@ void MacroSixEditor::loadPreset(const juce::File& file)
     const int theme = (int)processor.apvts.state.getProperty("theme", currentTheme);
     state.removeProperty("theme", nullptr);
     state.removeProperty("numbersMode", nullptr);
+    state.removeProperty("seqPanel", nullptr);
 
     // Briefly fade out, swap the state while silent, then fade back in so a
     // preset change does not click.
@@ -1079,6 +1168,7 @@ void MacroSixEditor::writePreset(const juce::File& file)
     // Presets must not carry the theme; it is part of the plugin/DAW state.
     state.removeProperty("theme", nullptr);
     state.removeProperty("numbersMode", nullptr);
+    state.removeProperty("seqPanel", nullptr);
     auto xml = state.createXml();
 
     if (xml == nullptr)
@@ -1296,6 +1386,52 @@ void MacroSixEditor::reloadVoicesSection()
     content.repaint();
 }
 
+void MacroSixEditor::setSeqPanelMode(int mode, bool store)
+{
+    seqPanelMode = juce::jlimit(0, 1, mode);
+    ampEnvTitleSwitch.setActiveIndex(seqPanelMode);
+
+    const bool seqOn = seqPanelMode == 1;
+
+    if (ampEnvSection != nullptr)
+        for (auto& control : ampEnvSection->getControls())
+            control->setVisible(!seqOn);
+
+    for (auto& fader : seqFaders)
+        if (fader != nullptr)
+            fader->setVisible(seqOn);
+
+    if (seqLight != nullptr)
+        seqLight->setVisible(seqOn);
+
+    if (seqStrip != nullptr)
+        seqStrip->setVisible(seqOn);
+
+    if (seqRangeKnob != nullptr)
+        seqRangeKnob->setVisible(seqOn);
+
+    if (seqRateKnob != nullptr)
+        seqRateKnob->setVisible(seqOn);
+
+    if (store)
+        processor.apvts.state.setProperty("seqPanel", seqPanelMode, nullptr);
+}
+
+void MacroSixEditor::layoutGlideRow(juce::Rectangle<int> frame)
+{
+    constexpr int buttonWidth = 66;
+    constexpr int gap = 6;
+    const int buttonY = frame.getY() + (frame.getHeight() - 28) / 2;
+
+    glideButton.setBounds(frame.getX(), buttonY, buttonWidth, 28);
+    glideAlwaysButton.setBounds(frame.getX() + buttonWidth + gap, buttonY,
+                                buttonWidth, 28);
+
+    if (glideTimeKnob != nullptr)
+        glideTimeKnob->setBounds(frame.getRight() - 38, frame.getY(), 38,
+                                 frame.getHeight());
+}
+
 void MacroSixEditor::layoutModelRow(juce::Rectangle<int> frame)
 {
     // Model dropdown plus the two navigation arrows.
@@ -1324,15 +1460,15 @@ void MacroSixEditor::layoutModMatrixSection(juce::Rectangle<int> frame,
     // Content spans the same 200 px as the dropdown sections (12 px inset each side).
     // Wide dropdowns, then a short gap and the amount knob right at the inner
     // edge of the frame.
-    modSourceHeader.setBounds(x - 6, y + 24, 78, 14);
-    modDestHeader.setBounds(x + 76, y + 24, 78, 14);
+    modSourceHeader.setBounds(x - 6, y + 34, 78, 14);
+    modDestHeader.setBounds(x + 76, y + 34, 78, 14);
     // Right aligned so the final T ends where the circle ends; the label box
     // extends a few pixels past the content edge to cancel the side bearing.
-    modAmountHeader.setBounds(x + 139, y + 24, 62, 14);
+    modAmountHeader.setBounds(x + 139, y + 34, 62, 14);
 
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 5; ++i)
     {
-        const int rowY = y + 42 + i * 64;
+        const int rowY = y + 52 + i * 50;
         modSourceBox[(size_t) i].setBounds(x, rowY, 78, 28);
         modDestBox[(size_t) i].setBounds(x + 82, rowY, 78, 28);
         modAmountSlider[(size_t) i].setBounds(x + 172, rowY + 3, 24, 24);
@@ -1342,12 +1478,12 @@ void MacroSixEditor::layoutModMatrixSection(juce::Rectangle<int> frame,
 
 void MacroSixEditor::resized()
 {
-    content.setBounds(0, 0, 1180, 720);
+    content.setBounds(0, 0, 1220, 696);
 
     const float scale =
-        juce::jmin((float)getWidth() / 1180.0f, (float)getHeight() / 720.0f);
-    const float offsetX = ((float)getWidth() - 1180.0f * scale) * 0.5f;
-    const float offsetY = ((float)getHeight() - 720.0f * scale) * 0.5f;
+        juce::jmin((float)getWidth() / 1220.0f, (float)getHeight() / 696.0f);
+    const float offsetX = ((float)getWidth() - 1220.0f * scale) * 0.5f;
+    const float offsetY = ((float)getHeight() - 696.0f * scale) * 0.5f;
 
     content.setTransform(
         juce::AffineTransform::scale(scale).translated(offsetX, offsetY));
@@ -1365,17 +1501,17 @@ void MacroSixEditor::resized()
     subtitleLabel.setBounds(20, 40, 225, 18);
 
     if (masterVolume != nullptr)
-        masterVolume->setBounds(1180 - 268, 6, 196, 46);
+        masterVolume->setBounds(1220 - 268, 6, 196, 46);
 
     // No caption: the slider sits at the same height as the header buttons.
     masterTitle.setVisible(false);
-    fullscreenButton.setBounds(1180 - 324, 10, 48, 28);
+    fullscreenButton.setBounds(1220 - 324, 10, 48, 28);
 
     if (levelMeter != nullptr)
-        levelMeter->setBounds(1100, 10, 14, 28);
+        levelMeter->setBounds(1140, 10, 14, 28);
 
-    // Flush with the right edge of the voices column (978 + 184 = 1162).
-    settingsButton.setBounds(1134, 10, 28, 28);
+    // Flush with the right edge of the voices column (978 + 224 = 1202).
+    settingsButton.setBounds(1174, 10, 28, 28);
 
     // Undo/redo form their own block, clearly apart from the preset group.
     constexpr int historyButtonWidth = 28;
@@ -1396,7 +1532,7 @@ void MacroSixEditor::resized()
                                  + presetGap + presetNavWidth + presetGap
                                  + presetNavWidth + presetGap + presetSaveWidth
                                  + presetGap + presetSaveAsWidth;
-    const int presetGroupX = (1180 - presetGroupWidth) / 2;
+    const int presetGroupX = (1220 - presetGroupWidth) / 2;
 
     presetRescanButton.setBounds(presetGroupX, 10, presetRescanWidth, 28);
     const int presetBoxX = presetGroupX + presetRescanWidth + presetGap;
@@ -1413,8 +1549,9 @@ void MacroSixEditor::resized()
                                  presetSaveAsWidth, 28);
 
     // ---- TOS grid: five columns, every frame runs down to y = 702 ----
-    voiceHoldFrame.setBounds(978, 344, 184, 84);
-    ampFrame.setBounds(978, 444, 184, 258);
+    if (glideSection != nullptr)
+        glideSection->layout({ 978, 302, 224, glideSection->getSpec().height });
+
 
     // ---- Column 1: oscillator (ui/macroOsc.json + ui/scope.json) ----
     if (macroOscSection != nullptr)
@@ -1430,14 +1567,46 @@ void MacroSixEditor::resized()
 
 
     if (filterModsSection != nullptr)
-        filterModsSection->layout({ 258, 316, 224, filterModsSection->getSpec().height });
+        filterModsSection->layout({ 258, 356, 224, filterModsSection->getSpec().height });
 
     // ---- Column 3: envelopes (ui/filterEnv.json + ui/ampEnv.json) ----
     if (filterEnvSection != nullptr)
         filterEnvSection->layout({ 498, 64, 224, filterEnvSection->getSpec().height });
 
     if (ampEnvSection != nullptr)
-        ampEnvSection->layout({ 498, 380, 224, ampEnvSection->getSpec().height });
+    {
+        const juce::Rectangle<int> ampEnvRect {
+            498, 368, 224, ampEnvSection->getSpec().height };
+        ampEnvSection->layout(ampEnvRect);
+
+        ampEnvTitleSwitch.setBounds(ampEnvRect.getX() + 10, ampEnvRect.getY() + 5,
+                                    ampEnvRect.getWidth() - 20, 14);
+
+        const int innerX = ampEnvRect.getX() + 12;
+        const int innerW = ampEnvRect.getWidth() - 24;
+        const int faderTop = ampEnvRect.getY() + 26;
+        const int faderHeight = 156;
+        const int cellWidth = innerW / 5;
+
+        for (int i = 0; i < 5; ++i)
+            if (seqFaders[(size_t)i] != nullptr)
+                seqFaders[(size_t)i]->setBounds(innerX + i * cellWidth, faderTop,
+                                                cellWidth, faderHeight);
+
+        const int lightY = faderTop + faderHeight + 4;
+
+        if (seqLight != nullptr)
+            seqLight->setBounds(innerX, lightY, innerW, 12);
+
+        if (seqRangeKnob != nullptr)
+            seqRangeKnob->setBounds(innerX + 14, lightY + 18, 76, 64);
+
+        if (seqRateKnob != nullptr)
+            seqRateKnob->setBounds(innerX + 108, lightY + 18, 76, 64);
+
+        if (seqStrip != nullptr)
+            seqStrip->setBounds(innerX, faderTop, innerW, faderHeight);
+    }
 
     // ---- Column 4: LFO (ui/lfo.json) and mod matrix ----
     if (lfoSection != nullptr)
@@ -1450,15 +1619,15 @@ void MacroSixEditor::resized()
     }
 
     if (modMatrixSection != nullptr)
-        modMatrixSection->layout({ 738, 400, 224, modMatrixSection->getSpec().height });
+        modMatrixSection->layout({ 738, 352, 224, modMatrixSection->getSpec().height });
 
     // ---- Column 5: voices, hold, amp ----
     if (voicesSection != nullptr)
-        voicesSection->layout({ 978, 64, 184, voicesSection->getSpec().height });
+        voicesSection->layout({ 978, 64, 224, voicesSection->getSpec().height });
 
     if (voiceHoldSection != nullptr)
-        voiceHoldSection->layout({ 978, 344, 184, voiceHoldSection->getSpec().height });
+        voiceHoldSection->layout({ 978, 398, 224, voiceHoldSection->getSpec().height });
 
     if (ampSection != nullptr)
-        ampSection->layout({ 978, 444, 184, ampSection->getSpec().height });
+        ampSection->layout({ 978, 484, 224, ampSection->getSpec().height });
 }

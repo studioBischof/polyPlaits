@@ -189,7 +189,7 @@ public:
                 decimals = 0;
             }
             else if (paramID == "filterEnvAmount" || paramID == "velocityToCutoff"
-                     || paramID == "keytrack")
+                     || paramID == "keytrack" || paramID == "pan")
             {
                 slider.setDisplayScale(100.0);
                 decimals = 0;
@@ -223,7 +223,7 @@ public:
                 decimals = 1;
             }
             else if (paramID == "lfoDelay" || paramID == "lfoFade"
-                     || paramID == "lfoFadeOut")
+                     || paramID == "lfoFadeOut" || paramID == "glideTime")
             {
                 // Stored in seconds, displayed as milliseconds.
                 slider.setDisplayScale(1000.0);
@@ -828,7 +828,7 @@ public:
             });
     }
 
-    void paintButton(juce::Graphics& g, bool highlighted, bool down) override
+    void paintButton(juce::Graphics& g, bool /*highlighted*/, bool /*down*/) override
     {
         const auto r = getLocalBounds();
         const bool on = getToggleState();
@@ -841,12 +841,6 @@ public:
 
         g.setColour(outline);
         g.drawRect(r, 1);
-
-        if (!flashing && (highlighted || down))
-        {
-            g.setColour(accent.withAlpha(0.12f));
-            g.fillRect(r.reduced(1));
-        }
 
         auto font = juce::Font(juce::FontOptions(
             juce::jmin(15.0f, (float)getHeight() * 0.85f)));
@@ -1267,6 +1261,197 @@ private:
     juce::Label hintLabel;
     MacroSixLinkLabel linkLabel;
     juce::String linkUrl;
+};
+
+// Two section titles side by side; the active one is underlined and the rest
+// of the row is ruled like a normal section title.
+class SectionTitleSwitch : public juce::Component
+{
+public:
+    SectionTitleSwitch()
+    {
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    }
+
+    void setTitles(const juce::String& first, const juce::String& second)
+    {
+        titleA = first;
+        titleB = second;
+        repaint();
+    }
+
+    void setActiveIndex(int index)
+    {
+        active = juce::jlimit(0, 1, index);
+        repaint();
+    }
+
+    int getActiveIndex() const noexcept { return active; }
+
+    std::function<void(int)> onSelect;
+
+    void paint(juce::Graphics& g) override
+    {
+        const juce::Font font(juce::FontOptions(11.0f, juce::Font::bold));
+        g.setFont(font);
+        g.setColour(accent);
+
+        auto drawTitle = [&](const juce::String& text, bool rightAligned) -> juce::Rectangle<float>
+        {
+            juce::GlyphArrangement glyphs;
+            glyphs.addLineOfText(font, text, 0.0f, 0.0f);
+
+            const auto ink = glyphs.getBoundingBox(0, glyphs.getNumGlyphs(), true);
+            const float targetRight = rightAligned ? (float)getWidth() - 1.0f
+                                                   : ink.getRight();
+            const float targetLeft = rightAligned ? targetRight - ink.getWidth() : 0.0f;
+            const float dy = (float)getHeight() * 0.5f - ink.getCentreY() - 1.0f;
+
+            juce::Graphics::ScopedSaveState state(g);
+            g.addTransform(juce::AffineTransform::translation(
+                targetLeft - ink.getX(), dy));
+            glyphs.draw(g);
+
+            return { targetLeft, (float)getHeight() - 2.0f, ink.getWidth(), 2.0f };
+        };
+
+        g.setColour(accent);
+        const auto aUnderline = drawTitle(titleA, false);
+
+        g.setColour(accent);
+        const auto bUnderline = drawTitle(titleB, true);
+
+        if (active == 0)
+            g.fillRect(aUnderline);
+        else
+            g.fillRect(bUnderline);
+
+        const float lineStart = aUnderline.getRight() + 8.0f;
+        const float lineEnd = bUnderline.getX() - 8.0f;
+
+        if (lineEnd > lineStart)
+        {
+            g.setColour(outline);
+            g.drawHorizontalLine(getHeight() / 2, lineStart, lineEnd);
+        }
+    }
+
+    void mouseDown(const juce::MouseEvent& e) override
+    {
+        // The whole title row switches the view.
+        const int wanted = 1 - active;
+
+        if (wanted != active)
+        {
+            active = wanted;
+            repaint();
+
+            if (onSelect != nullptr)
+                onSelect(active);
+        }
+    }
+
+private:
+    juce::String titleA { "AMP ENV" };
+    juce::String titleB { "SEQ" };
+    int active = 0;
+};
+
+// Running light for the step sequencer: five boxes, the current step filled.
+class SeqStepLight : public juce::Component, private juce::Timer
+{
+public:
+    explicit SeqStepLight(std::function<int()> stepProvider)
+        : getStep(std::move(stepProvider))
+    {
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+        startTimerHz(30);
+    }
+
+    ~SeqStepLight() override { stopTimer(); }
+
+    std::function<bool(int)> isStepEnabled;
+    std::function<void(int)> onStepClicked;
+
+    void paint(juce::Graphics& g) override
+    {
+        const int count = 5;
+        const int cellWidth = getWidth() / count;
+        const int size = juce::jmin(10, juce::jmax(6, cellWidth - 8));
+        const int active = getStep != nullptr ? getStep() : 0;
+
+        for (int i = 0; i < count; ++i)
+        {
+            juce::Rectangle<int> cell(i * cellWidth, 0, cellWidth, getHeight());
+            auto box = juce::Rectangle<int>(0, 0, size, size).withCentre(
+                cell.getCentre());
+
+            const bool enabled =
+                isStepEnabled == nullptr || isStepEnabled(i);
+
+            if (! enabled)
+            {
+                // Skipped step: pale grey on the light panel, a darker grey on
+                // the dark ones so it stays below the active accent.
+                const bool darkPanel = background.getPerceivedBrightness() < 0.5f;
+                g.setColour(darkPanel ? juce::Colour(0xff2b2b2b)
+                                      : juce::Colour(0xffe4e4e4));
+                g.fillRect(box);
+            }
+            else if (i == active)
+            {
+                g.setColour(accent);
+                g.fillRect(box);
+            }
+            else
+            {
+                g.setColour(outline);
+                g.drawRect(box, 1);
+            }
+        }
+    }
+
+    void mouseDown(const juce::MouseEvent& e) override
+    {
+        const int cellWidth = juce::jmax(1, getWidth() / 5);
+        const int index = juce::jlimit(0, 4, e.x / cellWidth);
+
+        if (onStepClicked != nullptr)
+            onStepClicked(index);
+    }
+
+private:
+    void timerCallback() override { repaint(); }
+
+    std::function<int()> getStep;
+};
+
+// Invisible strip over the sequencer faders: dragging the mouse across it
+// draws the step values in one gesture.
+class SeqFaderStrip : public juce::Component
+{
+public:
+    SeqFaderStrip()
+    {
+        setInterceptsMouseClicks(true, false);
+    }
+
+    std::function<void(int step, float value)> onPaintValue;
+
+    void mouseDown(const juce::MouseEvent& e) override { paintAt(e.position); }
+    void mouseDrag(const juce::MouseEvent& e) override { paintAt(e.position); }
+
+private:
+    void paintAt(juce::Point<float> p)
+    {
+        const float cellWidth = (float)getWidth() / 5.0f;
+        const int step = juce::jlimit(0, 4, (int)(p.x / juce::jmax(1.0f, cellWidth)));
+        const float value = juce::jlimit(
+            0.0f, 1.0f, 1.0f - p.y / juce::jmax(1.0f, (float)getHeight()));
+
+        if (onPaintValue != nullptr)
+            onPaintValue(step, value);
+    }
 };
 
 class MacroSixContent : public juce::Component
