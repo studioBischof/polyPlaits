@@ -159,7 +159,10 @@ public:
             decimals = range.interval >= 1.0f ? 0 : (range.end >= 1000.0f ? 1 : 3);
 
             if (paramID == "gain")
+            {
                 decimals = 1;
+                slider.setValueSuffix(" dB");
+            }
 
             // Envelope times and sustain are shown on a 0..100 scale.
             const bool isAdsrParam =
@@ -981,7 +984,7 @@ struct GuiSettingsTexts
     juce::String title       { "GUI OPTIONS" };
     juce::String theme       { "THEME" };
     juce::String valueLabels { "VALUE LABELS" };
-    juce::String hint        { "Values also appear while holding Shift or the right mouse button." };
+    juce::String hint        { "Values still appear while holding shift or the right mouse button." };
     juce::String atari       { "Atari" };
     juce::String inverse     { "Inverse" };
     juce::String dark        { "Dark" };

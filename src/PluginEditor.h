@@ -7,6 +7,7 @@
 
 #include "UiTheme.h"
 #include "ui/PolyWidgets.h"
+#include "ui/PresetDialog.h"
 #include "ui/UiSectionBuilder.h"
 
 using namespace polyui;
@@ -51,6 +52,11 @@ private:
                          int theme);
     void writePreset(const juce::File& file);
     void showSavePresetDialog();
+    void showPresetDialog(const juce::String& title,
+                          const juce::String& message,
+                          const juce::String& initialName,
+                          const juce::String& acceptText,
+                          std::function<void(const juce::String&)> onAccept);
     void confirmOverwrite(const juce::File& file);
 
     MacroSixAudioProcessor& processor;
@@ -140,6 +146,7 @@ private:
     std::unique_ptr<UiSectionBuilder> modMatrixSection;
     std::unique_ptr<UiSectionBuilder> scopeSection;
     std::unique_ptr<UiSectionBuilder> filterModsSection;
+    std::unique_ptr<PresetNameDialog> presetDialog;
     void layoutModelRow(juce::Rectangle<int> frame);
     void layoutModMatrixSection(juce::Rectangle<int> frame, const UiNodeSpec& node);
     juce::File voicesSectionFile() const;

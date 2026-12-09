@@ -254,13 +254,13 @@ aus der Datei kommen Hoehe, Titel und der Inhalt.
 
 | `type` | Felder | Bedeutung |
 |---|---|---|
-| `slider` | `parameter`, `text`, `showCaption`, `height` | horizontaler Regler |
+| `slider` | `parameter`, `text`, `showTitle`, `height` | horizontaler Regler |
 | `knob` | `parameter`, `text` | einzelner Drehregler |
 | `knobRow` | `parameters`, `labels`, `height` | Reihe gleich breiter Regler |
 | `knobGrid` | `parameters`, `labels` | 2-spaltiges Raster |
 | `vSliderRow` | `parameters`, `labels` | vertikale Regler |
 | `toggle` | `parameter`, `text` | Umschalter |
-| `choice` | `parameter`, `text`, `showCaption` | Dropdown |
+| `choice` | `parameter`, `text`, `showTitle` | Dropdown |
 | `title` | `text`, `textFrom`, `componentId` | Titelzeile (11 px fett) |
 | `description` | `text`, `textFrom` | Beschreibung (13 px) |
 | `component` | `componentId` | im Code erzeugtes Widget |

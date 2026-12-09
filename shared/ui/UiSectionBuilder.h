@@ -306,7 +306,7 @@ private:
             auto knob = std::make_unique<MacroSixKnob>(apvts, node.parameter, text,
                                                        MacroSixKnobStyle::Horizontal);
 
-            if (! node.showCaption)
+            if (! node.showTitle)
                 knob->setLabelVisible(false);
 
             add(std::move(knob), node.parameter);
@@ -342,7 +342,7 @@ private:
                 return;
 
             auto choice = std::make_unique<MacroSixChoice>(apvts, node.parameter, text);
-            choice->setLabelVisible(node.showCaption);
+            choice->setLabelVisible(node.showTitle);
             add(std::move(choice), node.parameter);
             return;
         }

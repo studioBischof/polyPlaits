@@ -11,7 +11,7 @@ namespace polyui
 {
 
 // Bumped whenever the section schema changes in a breaking way.
-inline constexpr int uiSchemaVersion = 5;
+inline constexpr int uiSchemaVersion = 7;
 
 // Vocabulary
 //   section -> "title"    : the heading inside the section frame
@@ -27,7 +27,7 @@ struct UiNodeSpec
     juce::String text;              // static text
     juce::String textFrom;          // dynamic text source, e.g. "model.timbre"
     juce::String componentId;       // registry id for "component" nodes
-    bool showCaption = false;       // choice: keep the widget's own caption
+    bool showTitle = false;         // slider/choice: show the control's own title
     int height = 28;
     int spaceBefore = 0;            // pixels above this node
 };
@@ -104,16 +104,18 @@ inline UiSectionSpec defaultFilterSection()
     UiSectionSpec s;
     s.id = "filter";
     s.title = "FILTER";
-    s.height = 268;
+    s.height = 236;
     s.spaceAfterSectionTitle = 20;
 
     auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
 
     { UiNodeSpec n; n.type = "choice"; n.parameter = "filterType"; n.height = 28; n.spaceBefore = 0; add(n); }
-    { UiNodeSpec n; n.type = "toggle"; n.parameter = "filterMode"; n.height = 28; n.spaceBefore = 4; add(n); }
-    { UiNodeSpec n; n.type = "slider"; n.parameter = "cutoff"; n.text = "Cutoff"; n.height = 42; n.spaceBefore = 4; add(n); }
-    { UiNodeSpec n; n.type = "slider"; n.parameter = "resonance"; n.text = "Resonance"; n.height = 42; n.spaceBefore = 0; add(n); }
-    { UiNodeSpec n; n.type = "slider"; n.parameter = "drive"; n.text = "Drive"; n.height = 42; n.spaceBefore = 0; add(n); }
+    { UiNodeSpec n; n.type = "slider"; n.parameter = "cutoff"; n.text = "Cutoff";
+      n.showTitle = true; n.height = 42; n.spaceBefore = 4; add(n); }
+    { UiNodeSpec n; n.type = "slider"; n.parameter = "resonance"; n.text = "Resonance";
+      n.showTitle = true; n.height = 42; n.spaceBefore = 0; add(n); }
+    { UiNodeSpec n; n.type = "slider"; n.parameter = "drive"; n.text = "Drive";
+      n.showTitle = true; n.height = 42; n.spaceBefore = 0; add(n); }
     { UiNodeSpec n; n.type = "component"; n.componentId = "filterSubtype"; n.height = 46; n.spaceBefore = 0; add(n); }
 
     return s;
@@ -141,7 +143,7 @@ inline UiSectionSpec defaultFilterEnvSection()
         n.type = "choice";
         n.parameter = "envMode";
         n.text = "Env Mode";
-        n.showCaption = true;
+        n.showTitle = true;
         n.height = 46;
         n.spaceBefore = 4;
         s.children.push_back(n);
@@ -172,7 +174,7 @@ inline UiSectionSpec defaultAmpEnvSection(int height = 302)
         n.type = "choice";
         n.parameter = "ampEnvMode";
         n.text = "Env Mode";
-        n.showCaption = true;
+        n.showTitle = true;
         n.height = 46;
         n.spaceBefore = 14;
         s.children.push_back(n);
@@ -229,7 +231,7 @@ inline UiSectionSpec defaultLfoSection()
     auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
 
     { UiNodeSpec n; n.type = "choice"; n.parameter = "lfoShape"; n.text = "Shape";
-      n.showCaption = true; n.height = 46; n.spaceBefore = 0; add(n); }
+      n.showTitle = true; n.height = 46; n.spaceBefore = 0; add(n); }
     { UiNodeSpec n; n.type = "componentRow"; n.parameters = { "lfoModeButton", "lfoSyncButton" };
       n.height = 28; n.spaceBefore = 4; add(n); }
     { UiNodeSpec n; n.type = "knobRow"; n.parameters = { "lfoRate", "lfoDelay" };
@@ -292,21 +294,30 @@ inline UiSectionSpec defaultScopeSection(int height = 226)
 
 
 
-inline UiSectionSpec defaultFilterModsSection(int height = 334)
+inline UiSectionSpec defaultFilterModsSection(int height = 0)
 {
     UiSectionSpec s;
     s.id = "filterMods";
     s.title = "FILTER MODS";
-    s.height = height > 0 ? height : 334;
-    s.spaceAfterSectionTitle = 80;
+    s.height = height > 0 ? height : 366;
+    s.spaceAfterSectionTitle = 32;
 
+    {
+        // Poly / Paraphonic lives here now, right below the section title.
+        UiNodeSpec n;
+        n.type = "toggle";
+        n.parameter = "filterMode";
+        n.height = 28;
+        n.spaceBefore = 0;
+        s.children.push_back(n);
+    }
     {
         UiNodeSpec n;
         n.type = "knobRow";
         n.parameters = { "keytrack", "filterEnvAmount" };
         n.labels = { "Keytrack", "EG Amount" };
         n.height = 64;
-        n.spaceBefore = 0;
+        n.spaceBefore = 52;
         s.children.push_back(n);
     }
     {
@@ -346,7 +357,7 @@ inline UiSectionSpec defaultMacroOscSection(int height = 376, bool threeParamete
         { UiNodeSpec n; n.type = "description"; n.textFrom = textSource;
           n.height = 16; n.spaceBefore = 2; add(n); }
         { UiNodeSpec n; n.type = "slider"; n.parameter = parameter; n.text = title;
-          n.height = sliderHeight; n.spaceBefore = 4; n.showCaption = false; add(n); }
+          n.height = sliderHeight; n.spaceBefore = 4; n.showTitle = false; add(n); }
     };
 
     if (threeParameters)
@@ -362,7 +373,7 @@ inline UiSectionSpec defaultMacroOscSection(int height = 376, bool threeParamete
     }
 
     { UiNodeSpec n; n.type = "slider"; n.parameter = "noise"; n.text = "Noise";
-      n.showCaption = true; n.height = threeParameters ? 38 : 42;
+      n.showTitle = true; n.height = threeParameters ? 38 : 42;
       n.spaceBefore = 8; add(n); }
 
     { UiNodeSpec n; n.type = "title"; n.text = "TUNING"; n.height = 12; n.spaceBefore = 6; add(n); }
@@ -397,8 +408,8 @@ inline juce::var uiSectionToVar(const UiSectionSpec& s)
             node->setProperty("textFrom", n.textFrom);
         if (n.componentId.isNotEmpty())
             node->setProperty("componentId", n.componentId);
-        if (n.showCaption)
-            node->setProperty("showCaption", true);
+        if (n.showTitle)
+            node->setProperty("showTitle", true);
 
         if (! n.parameters.isEmpty())
         {
@@ -447,7 +458,7 @@ inline bool parseUiNode(const juce::var& value, UiNodeSpec& out, juce::String& e
     out.text = obj->getProperty("text").toString();
     out.textFrom = obj->getProperty("textFrom").toString();
     out.componentId = obj->getProperty("componentId").toString();
-    out.showCaption = (bool) obj->getProperty("showCaption");
+    out.showTitle = (bool) obj->getProperty("showTitle");
     out.height = obj->hasProperty("height") ? (int) obj->getProperty("height") : 28;
 
     // Readable names; the shorter legacy keys still work.
