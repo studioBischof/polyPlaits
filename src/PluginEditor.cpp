@@ -656,11 +656,11 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     setupDescription(timbreDescription);
     setupDescription(morphDescription);
 
-    // HARMONICS / TIMBRE / MORPH are plain headings above their sliders in the
-    // new grid; the model text above the model row carries the description.
-    harmonicsDescription.setVisible(false);
-    timbreDescription.setVisible(false);
-    morphDescription.setVisible(false);
+    // Harmonics/timbre/morph carry a short model-dependent description line
+    // under the heading.
+    harmonicsDescription.setFont(juce::Font(juce::FontOptions(10.0f)));
+    timbreDescription.setFont(juce::Font(juce::FontOptions(10.0f)));
+    morphDescription.setFont(juce::Font(juce::FontOptions(10.0f)));
 
     auto scopeComponent = std::make_unique<ScopeComponent>(processor);
     scopeComponent->setFramed(true);
@@ -1282,8 +1282,8 @@ void MacroSixEditor::resized()
                                  presetSaveAsWidth, 28);
 
     // ---- TOS grid: five columns, every frame runs down to y = 682 ----
-    macroOscFrame.setBounds(18, 64, 224, 340);
-    scopeFrame.setBounds(18, 420, 224, 262);
+    macroOscFrame.setBounds(18, 64, 224, 406);
+    scopeFrame.setBounds(18, 486, 224, 196);
     filterFrame.setBounds(258, 64, 224, 268);
     filterModsFrame.setBounds(258, 348, 224, 334);
     filterEnvFrame.setBounds(498, 64, 224, 300);
@@ -1300,36 +1300,39 @@ void MacroSixEditor::resized()
 
     prevModelButton.setBounds(168, 90, 28, 28);
     nextModelButton.setBounds(198, 90, 28, 28);
-    modelDescription.setBounds(26, 120, 208, 34);
+    modelDescription.setBounds(26, 122, 208, 34);
 
-    harmonicsTitle.setBounds(26, 156, 208, 12);
+    harmonicsTitle.setBounds(26, 160, 208, 12);
+    harmonicsDescription.setBounds(26, 174, 208, 12);
 
     if (columns[0].size() > 3)
-        columns[0][3]->setBounds(26, 170, 208, 22);     // harmonics
+        columns[0][3]->setBounds(26, 190, 208, 24);     // harmonics
 
-    timbreTitle.setBounds(26, 196, 208, 12);
+    timbreTitle.setBounds(26, 220, 208, 12);
+    timbreDescription.setBounds(26, 234, 208, 12);
 
     if (columns[0].size() > 4)
-        columns[0][4]->setBounds(26, 210, 208, 22);     // timbre
+        columns[0][4]->setBounds(26, 250, 208, 24);     // timbre
 
-    morphTitle.setBounds(26, 236, 208, 12);
+    morphTitle.setBounds(26, 280, 208, 12);
+    morphDescription.setBounds(26, 294, 208, 12);
 
     if (columns[0].size() > 5)
-        columns[0][5]->setBounds(26, 250, 208, 22);     // morph
+        columns[0][5]->setBounds(26, 310, 208, 24);     // morph
 
     if (columns[0].size() > 6)
-        columns[0][6]->setBounds(26, 276, 208, 38);     // noise (with caption)
+        columns[0][6]->setBounds(26, 340, 208, 38);     // noise (with caption)
 
-    tuningLabel.setBounds(26, 316, 208, 12);
+    tuningLabel.setBounds(26, 382, 208, 12);
 
     if (columns[0].size() > 2)
     {
-        columns[0][1]->setBounds(26, 330, 104, 64);     // coarse
-        columns[0][2]->setBounds(130, 330, 104, 64);    // fine
+        columns[0][1]->setBounds(26, 396, 104, 64);     // coarse
+        columns[0][2]->setBounds(130, 396, 104, 64);    // fine
     }
 
     if (scope != nullptr)
-        scope->setBounds(26, 438, 208, 236);
+        scope->setBounds(26, 504, 208, 170);
 
     // ---- Column 2: filter ----
     if (columns[1].size() > 0)
