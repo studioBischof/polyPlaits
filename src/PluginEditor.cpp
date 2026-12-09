@@ -1,5 +1,7 @@
 #include "PluginEditor.h"
 
+#include "BinaryData.h"
+
 #include "ui/ScopeComponent.h"
 
 #include "PlaitsModelInfo.h"
@@ -86,9 +88,8 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     content.setBounds(0, 0, 1180, 700);
 
     // Section frames sit behind the controls and define the TOS-style grid.
-    for (auto* frame : { &macroOscFrame, &scopeFrame, &filterFrame,
-                         &filterModsFrame, &filterEnvFrame, &ampEnvFrame,
-                         &lfoFrame, &modMatrixFrame, &voicesFrame,
+    for (auto* frame : { &macroOscFrame, &scopeFrame, &filterModsFrame,
+                         &lfoFrame, &modMatrixFrame,
                          &voiceHoldFrame, &ampFrame })
         content.addAndMakeVisible(*frame);
 
@@ -245,18 +246,6 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
             }
         }
 
-    addChoice(1, "filterType", "Filter");
-    addToggle(1, "filterMode", "Filter Mode");
-
-    // The frame supplies the caption, so the control captions are hidden.
-    if (auto* filterChoice = dynamic_cast<MacroSixChoice*>(columns[1][0]))
-        filterChoice->setLabelVisible(false);
-
-    if (auto* filterModeToggle = dynamic_cast<MacroSixToggle*>(columns[1][1]))
-        filterModeToggle->setLabelVisible(false);
-    addKnob(1, "cutoff", "Cutoff");
-    addKnob(1, "resonance", "Resonance");
-    addKnob(1, "drive", "Drive");
     addKnob(1, "keytrack", "Keytrack", MacroSixKnobStyle::Rotary, 42);
     addKnob(1, "filterEnvAmount", "EG Amount", MacroSixKnobStyle::Rotary, 42);
     addKnob(1, "lfoAmount", "LFO Amount", MacroSixKnobStyle::Rotary, 42);
@@ -265,37 +254,34 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     auto subtypeChoice = std::make_unique<FilterSubtypeChoice>(processor.apvts);
     filterSubtypeControl = subtypeChoice.get();
     content.addAndMakeVisible(*subtypeChoice);
-    columns[1].push_back(filterSubtypeControl);
     controls.push_back(std::move(subtypeChoice));
+
+    // Filter and envelopes are described by JSON (defaults when missing).
+    filterSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
+    filterSection->registerComponent("filterSubtype", filterSubtypeControl);
+    filterSection->build(uiSectionFile("filter.json"), "filter", defaultFilterSection());
+
+    filterEnvSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
+    filterEnvSection->build(uiSectionFile("filterEnv.json"), "filterEnv",
+                            defaultFilterEnvSection());
+
+    ampEnvSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
+    ampEnvSection->build(uiSectionFile("ampEnv.json"), "ampEnv", defaultAmpEnvSection());
 
     const int initialFilterType =
         juce::jlimit(0, 5, (int)processor.apvts.getRawParameterValue("filterType")->load());
     filterSubtypeControl->setFilterType(initialFilterType);
     lastFilterType = initialFilterType;
 
-    addKnob(2, "filterAttack", "A", MacroSixKnobStyle::Vertical);
-    addKnob(2, "filterDecay", "D", MacroSixKnobStyle::Vertical);
-    addKnob(2, "filterSustain", "S", MacroSixKnobStyle::Vertical);
-    addKnob(2, "filterRelease", "R", MacroSixKnobStyle::Vertical);
-    addKnob(2, "ampAttack", "A", MacroSixKnobStyle::Vertical);
-    addKnob(2, "ampDecay", "D", MacroSixKnobStyle::Vertical);
-    addKnob(2, "ampSustain", "S", MacroSixKnobStyle::Vertical);
-    addKnob(2, "ampRelease", "R", MacroSixKnobStyle::Vertical);
-    addChoice(2, "envMode", "Env Mode");
-    addChoice(2, "ampEnvMode", "Env Mode");
+    // Envelopes are built from ui/filterEnv.json and ui/ampEnv.json.
 
-    addKnob(3, "voiceCount", "Voices", MacroSixKnobStyle::Rotary, 42);
-    addToggle(3, "oscTrigger", "Voice Phase");
-    addToggle(3, "stealMode", "Steal Mode");
-    addKnob(3, "spread", "Pan Spread", MacroSixKnobStyle::Rotary, 42);
     addKnob(3, "velocityToAmp", "Vel > Amp", MacroSixKnobStyle::Rotary, 42);
     addKnob(3, "lfoToAmp", "LFO > Amp", MacroSixKnobStyle::Rotary, 42);
 
-    // Steal mode and voice phase use captions above the switch, so the
-    // toggle's own inline caption is hidden.
-    for (int i = 1; i <= 2; ++i)
-        if (auto* toggle = dynamic_cast<MacroSixToggle*>(columns[3][(size_t)i]))
-            toggle->setLabelVisible(false);
+    // The voices section is built from ui/voices.json (falling back to the
+    // built-in default), so text and spacing can change without recompiling.
+    voicesSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
+    voicesSection->build(voicesSectionFile(), "voices", defaultVoicesSection());
 
     addChoice(4, "lfoShape", "Shape");
     {
@@ -474,6 +460,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
 
     presetSaveAsButton.onClick = [this] { showSavePresetDialog(); };
 
+    installFactoryPresets();
     refreshPresetList();
 
     const juce::StringArray modSources{ "None", "Mod Wheel", "Velocity", "Aftertouch",
@@ -618,17 +605,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     setupEgLabel(timbreTitle, "TIMBRE");
     setupEgLabel(morphTitle, "MORPH");
 
-    auto setupDimCaption = [this](juce::Label& label, const juce::String& caption)
-    {
-        label.setText(caption, juce::dontSendNotification);
-        label.setFont(juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));
-        label.setColour(juce::Label::textColourId, accent);
-        label.setJustificationType(juce::Justification::centredLeft);
-        content.addAndMakeVisible(label);
-    };
-
-    setupDimCaption(stealModeCaption, "STEAL MODE FILTER+AMP");
-    setupDimCaption(voicePhaseCaption, "VOICE PHASE");
+    // Steal mode / voice phase captions are part of the JSON-driven section.
 
     // The large column headers are gone; the first column uses a compact
     // heading in the same style as TUNING.
@@ -702,6 +679,8 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
 
     settingsOverlay->setAboutInfo(juce::String("Version ") + versionText,
                                   "https://github.com/studioBischof/polyPlaits");
+    settingsOverlay->onReloadUi = [this] { reloadVoicesSection(); };
+    settingsOverlay->setReloadVisible(true);
 
     startTimer(150);
     resized();
@@ -772,8 +751,6 @@ void MacroSixEditor::applyTheme()
     harmonicsTitle.setColour(juce::Label::textColourId, accent);
     timbreTitle.setColour(juce::Label::textColourId, accent);
     morphTitle.setColour(juce::Label::textColourId, accent);
-    stealModeCaption.setColour(juce::Label::textColourId, accent);
-    voicePhaseCaption.setColour(juce::Label::textColourId, accent);
     modSourceHeader.setColour(juce::Label::textColourId, accent);
     modDestHeader.setColour(juce::Label::textColourId, accent);
     modAmountHeader.setColour(juce::Label::textColourId, accent);
@@ -828,11 +805,40 @@ void MacroSixEditor::applyNumbersMode()
         if (auto* knob = dynamic_cast<MacroSixKnob*>(control.get()))
             knob->setValuesEnabled(showValues);
 
+    for (auto* section : { voicesSection.get(), filterSection.get(),
+                           filterEnvSection.get(), ampEnvSection.get() })
+        if (section != nullptr)
+            for (auto& control : section->getControls())
+                if (auto* knob = dynamic_cast<MacroSixKnob*>(control.get()))
+                    knob->setValuesEnabled(showValues);
+
     if (lfoDivisionKnob != nullptr)
         lfoDivisionKnob->setValuesEnabled(showValues);
 
     for (auto& label : modAmountValue)
         label.setVisible(false);
+}
+
+void MacroSixEditor::installFactoryPresets()
+{
+    const auto dir = presetDirectory();
+
+    // Never overwrite an existing bank: only fill an empty folder.
+    if (! dir.findChildFiles(juce::File::findFiles, false, "*.xml").isEmpty())
+        return;
+
+    for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
+    {
+        int size = 0;
+        const char* data =
+            BinaryData::getNamedResource(BinaryData::namedResourceList[i], size);
+
+        if (data == nullptr || size <= 0)
+            continue;
+
+        const auto name = juce::File(BinaryData::originalFilenames[i]).getFileName();
+        dir.getChildFile(name).replaceWithData(data, (size_t) size);
+    }
 }
 
 juce::File MacroSixEditor::presetDirectory() const
@@ -1021,6 +1027,7 @@ void MacroSixEditor::writePreset(const juce::File& file)
     state.setProperty("ladderOrder", 2, nullptr);
     state.setProperty("lfoShapeOrder", 2, nullptr);
     state.setProperty("envModeOrder", 3, nullptr);
+    state.setProperty("oscTriggerOrder", 2, nullptr);
     state.setProperty("harmonicsOrder", 2, nullptr);
     state.setProperty("timbreOrder", 2, nullptr);
     state.setProperty("bipolarDefaultsFixed", 2, nullptr);
@@ -1214,6 +1221,29 @@ void MacroSixEditor::paint(juce::Graphics& g)
     g.fillAll(background);
 }
 
+juce::File MacroSixEditor::uiSectionFile(const juce::String& fileName) const
+{
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+        .getChildFile("polyPlaits")
+        .getChildFile("ui")
+        .getChildFile(fileName);
+}
+
+juce::File MacroSixEditor::voicesSectionFile() const
+{
+    return uiSectionFile("voices.json");
+}
+
+void MacroSixEditor::reloadVoicesSection()
+{
+    if (voicesSection != nullptr)
+        voicesSection->build(voicesSectionFile(), "voices", defaultVoicesSection());
+
+    resized();
+    applyNumbersMode();
+    content.repaint();
+}
+
 void MacroSixEditor::resized()
 {
     content.setBounds(0, 0, 1180, 700);
@@ -1286,13 +1316,9 @@ void MacroSixEditor::resized()
     // ---- TOS grid: five columns, every frame runs down to y = 682 ----
     macroOscFrame.setBounds(18, 64, 224, 420);
     scopeFrame.setBounds(18, 500, 224, 182);
-    filterFrame.setBounds(258, 64, 224, 268);
     filterModsFrame.setBounds(258, 348, 224, 334);
-    filterEnvFrame.setBounds(498, 64, 224, 300);
-    ampEnvFrame.setBounds(498, 380, 224, 302);
     lfoFrame.setBounds(738, 64, 224, 320);
     modMatrixFrame.setBounds(738, 400, 224, 282);
-    voicesFrame.setBounds(978, 64, 184, 264);
     voiceHoldFrame.setBounds(978, 344, 184, 84);
     ampFrame.setBounds(978, 444, 184, 238);
 
@@ -1336,41 +1362,25 @@ void MacroSixEditor::resized()
     if (scope != nullptr)
         scope->setBounds(26, 518, 208, 156);
 
-    // ---- Column 2: filter ----
+    // ---- Column 2: filter (frame and controls come from ui/filter.json) ----
+    if (filterSection != nullptr)
+        filterSection->layout({ 258, 64, 224, filterSection->getSpec().height });
+
     if (columns[1].size() > 0)
-        columns[1][0]->setBounds(270, 84, 200, 28);     // filter type
+        columns[1][0]->setBounds(270, 428, 104, 64);    // keytrack
     if (columns[1].size() > 1)
-        columns[1][1]->setBounds(270, 116, 200, 28);    // poly/paraphonic
+        columns[1][1]->setBounds(366, 428, 104, 64);    // eg amount
     if (columns[1].size() > 2)
-        columns[1][2]->setBounds(270, 148, 200, 42);    // cutoff
+        columns[1][2]->setBounds(270, 548, 104, 64);    // lfo amount
     if (columns[1].size() > 3)
-        columns[1][3]->setBounds(270, 190, 200, 42);    // resonance
-    if (columns[1].size() > 4)
-        columns[1][4]->setBounds(270, 232, 200, 42);    // drive
+        columns[1][3]->setBounds(366, 548, 104, 64);    // velocity amount
 
-    if (filterSubtypeControl != nullptr)
-        filterSubtypeControl->setBounds(270, 274, 200, 46);
+    // ---- Column 3: envelopes (ui/filterEnv.json + ui/ampEnv.json) ----
+    if (filterEnvSection != nullptr)
+        filterEnvSection->layout({ 498, 64, 224, filterEnvSection->getSpec().height });
 
-    if (columns[1].size() > 5)
-        columns[1][5]->setBounds(270, 428, 104, 64);    // keytrack
-    if (columns[1].size() > 6)
-        columns[1][6]->setBounds(366, 428, 104, 64);    // eg amount
-    if (columns[1].size() > 7)
-        columns[1][7]->setBounds(270, 548, 104, 64);    // lfo amount
-    if (columns[1].size() > 8)
-        columns[1][8]->setBounds(366, 548, 104, 64);    // velocity amount
-
-    // ---- Column 3: envelopes, each with its own mode ----
-    for (int i = 0; i < 4 && i < (int)columns[2].size(); ++i)
-        columns[2][(size_t)i]->setBounds(510 + i * 52, 94, 44, 210);
-
-    for (int i = 0; i < 4 && i + 4 < (int)columns[2].size(); ++i)
-        columns[2][(size_t)(4 + i)]->setBounds(510 + i * 52, 410, 44, 202);
-
-    if (columns[2].size() > 8)
-        columns[2][8]->setBounds(506, 308, 208, 46);    // filter env mode
-    if (columns[2].size() > 9)
-        columns[2][9]->setBounds(506, 626, 208, 46);    // amp env mode
+    if (ampEnvSection != nullptr)
+        ampEnvSection->layout({ 498, 380, 224, ampEnvSection->getSpec().height });
 
     // ---- Column 4: LFO and mod matrix ----
     if (columns[4].size() > 0)
@@ -1410,25 +1420,15 @@ void MacroSixEditor::resized()
     }
 
     // ---- Column 5: voices, hold, amp ----
-    if (columns[3].size() >= 6)
-    {
-        columns[3][0]->setBounds(990, 108, 78, 64);     // voices
-        columns[3][3]->setBounds(1074, 108, 78, 64);    // pan spread
-
-        // Caption box 18 px tall so the gap matches COMPENSATION in the filter.
-        stealModeCaption.setBounds(990, 190, 160, 18);
-        columns[3][2]->setBounds(990, 208, 160, 28);    // steal mode
-
-        voicePhaseCaption.setBounds(990, 242, 160, 18);
-        columns[3][1]->setBounds(990, 260, 160, 28);    // voice phase
-    }
+    if (voicesSection != nullptr)
+        voicesSection->layout({ 978, 64, 184, voicesSection->getSpec().height });
 
     latchButton.setBounds(990, 376, 76, 28);
     killButton.setBounds(1074, 376, 76, 28);
 
-    if (columns[3].size() >= 6)
+    if (columns[3].size() >= 2)
     {
-        columns[3][4]->setBounds(990, 500, 78, 64);     // vel > amp
-        columns[3][5]->setBounds(1074, 500, 78, 64);    // lfo > amp
+        columns[3][0]->setBounds(990, 500, 78, 64);     // vel > amp
+        columns[3][1]->setBounds(1074, 500, 78, 64);    // lfo > amp
     }
 }

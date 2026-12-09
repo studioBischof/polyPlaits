@@ -960,6 +960,18 @@ public:
         setup(hideButton, "Hidden");
         setup(dragButton, "While Dragging");
         setup(closeButton, "Close");
+
+        reloadButton.setTooltip("Reload the layout from the JSON file");
+        reloadButton.setClickingTogglesState(false);
+        addAndMakeVisible(reloadButton);
+        reloadButton.setVisible(false);
+        reloadButton.onClick = [this]
+        {
+            reloadButton.flashFor(300);
+
+            if (onReloadUi != nullptr)
+                onReloadUi();
+        };
         closeButton.setColour(juce::TextButton::textColourOffId, text);
 
         versionLabel.setJustificationType(juce::Justification::centredLeft);
@@ -988,6 +1000,12 @@ public:
     std::function<void(int)> onThemeSelected;
     std::function<void(int)> onNumbersModeSelected;
     std::function<void()> onClose;
+    std::function<void()> onReloadUi;
+
+    void setReloadVisible(bool shouldBeVisible)
+    {
+        reloadButton.setVisible(shouldBeVisible);
+    }
 
     // Version string and project page shown at the bottom of the panel.
     void setAboutInfo(const juce::String& versionText, const juce::String& url)
@@ -1040,15 +1058,15 @@ public:
 
     void resized() override
     {
-        auto panel = panelBounds().reduced(20);
+        auto panel = panelBounds().reduced(24);
         title.setBounds(panel.removeFromTop(18));
-        panel.removeFromTop(12);
+        panel.removeFromTop(18);
 
         themeCaption.setBounds(panel.removeFromTop(14));
-        panel.removeFromTop(4);
+        panel.removeFromTop(8);
 
-        auto themeRow = panel.removeFromTop(28);
-        constexpr int gap = 8;
+        auto themeRow = panel.removeFromTop(30);
+        constexpr int gap = 10;
         const int themeWidth = (themeRow.getWidth() - gap * 2) / 3;
         atariButton.setBounds(themeRow.removeFromLeft(themeWidth));
         themeRow.removeFromLeft(gap);
@@ -1056,25 +1074,29 @@ public:
         themeRow.removeFromLeft(gap);
         darkButton.setBounds(themeRow);
 
-        panel.removeFromTop(16);
+        panel.removeFromTop(26);
         numbersCaption.setBounds(panel.removeFromTop(14));
-        panel.removeFromTop(4);
+        panel.removeFromTop(8);
 
-        auto numbersRow = panel.removeFromTop(28);
+        auto numbersRow = panel.removeFromTop(30);
         const int numbersWidth = (numbersRow.getWidth() - gap) / 2;
         hideButton.setBounds(numbersRow.removeFromLeft(numbersWidth));
         numbersRow.removeFromLeft(gap);
         dragButton.setBounds(numbersRow);
 
-        panel.removeFromTop(8);
+        panel.removeFromTop(14);
         hintLabel.setBounds(panel.removeFromTop(18));
 
-        auto closeRow = panel.removeFromBottom(28);
-        closeButton.setBounds(closeRow.removeFromRight(110));
+        // Footer pinned to the bottom with generous spacing.
+        auto closeRow = panel.removeFromBottom(30);
+        closeButton.setBounds(closeRow.removeFromRight(120));
+        reloadButton.setBounds(closeRow.removeFromLeft(120));
 
-        auto aboutRow = panel.removeFromBottom(44);
+        panel.removeFromBottom(20);
+
+        auto aboutRow = panel.removeFromBottom(46);
         versionLabel.setBounds(aboutRow.removeFromTop(18));
-        aboutRow.removeFromTop(2);
+        aboutRow.removeFromTop(4);
         linkLabel.setBounds(aboutRow.removeFromTop(18));
     }
 
@@ -1088,8 +1110,8 @@ private:
     juce::Rectangle<int> panelBounds() const
     {
         return getLocalBounds().withSizeKeepingCentre(
-            juce::jmax(320, juce::jmin(460, getWidth() - 40)),
-            juce::jmax(220, juce::jmin(300, getHeight() - 40)));
+            juce::jmax(360, juce::jmin(520, getWidth() - 48)),
+            juce::jmax(260, juce::jmin(380, getHeight() - 48)));
     }
 
     juce::Label title;
@@ -1101,6 +1123,7 @@ private:
     juce::TextButton hideButton;
     juce::TextButton dragButton;
     juce::TextButton closeButton;
+    MacroSixPushButton reloadButton { "Reload UI" };
     juce::Label versionLabel;
     juce::Label hintLabel;
     MacroSixLinkLabel linkLabel;

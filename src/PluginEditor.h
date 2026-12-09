@@ -7,6 +7,7 @@
 
 #include "UiTheme.h"
 #include "ui/PolyWidgets.h"
+#include "ui/UiSectionBuilder.h"
 
 using namespace polyui;
 
@@ -123,19 +124,26 @@ private:
     juce::Label timbreTitle;
     juce::Label morphTitle;
     juce::Label masterTitle;
-    juce::Label stealModeCaption;
-    juce::Label voicePhaseCaption;
 
     MacroSixSectionFrame macroOscFrame { "MACRO OSC" };
     MacroSixSectionFrame scopeFrame { "SCOPE" };
-    MacroSixSectionFrame filterFrame { "FILTER" };
+
     MacroSixSectionFrame filterModsFrame { "FILTER MODS" };
-    MacroSixSectionFrame filterEnvFrame { "FILTER ENVELOPE" };
-    MacroSixSectionFrame ampEnvFrame { "AMP ENVELOPE" };
+
+
     MacroSixSectionFrame lfoFrame { "LFO CONFIG" };
     MacroSixSectionFrame modMatrixFrame { "MOD MATRIX" };
-    MacroSixSectionFrame voicesFrame { "VOICES" };
     MacroSixSectionFrame voiceHoldFrame { "VOICE HOLD" };
     MacroSixSectionFrame ampFrame { "AMP" };
+
+    // Voices section built from ui/voices.json (defaults when missing).
+    std::unique_ptr<UiSectionBuilder> voicesSection;
+    std::unique_ptr<UiSectionBuilder> filterSection;
+    std::unique_ptr<UiSectionBuilder> filterEnvSection;
+    std::unique_ptr<UiSectionBuilder> ampEnvSection;
+    juce::File voicesSectionFile() const;
+    juce::File uiSectionFile(const juce::String& fileName) const;
+    void installFactoryPresets();
+    void reloadVoicesSection();
     int lastModel = -1;
 };

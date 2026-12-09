@@ -1,0 +1,392 @@
+#pragma once
+
+#include <juce_core/juce_core.h>
+
+#include <vector>
+
+// Small declarative UI schema. It describes which widgets a section contains
+// and how they are stacked vertically; the widgets themselves (the "kit") stay
+// in C++.
+namespace polyui
+{
+
+// Vocabulary
+//   section -> "title"    : the heading inside the section frame
+//   heading -> "title"    : a caption above a control (accent, 11 px bold)
+//   label                : the small caption under a rotary control ("labels")
+//   description          : longer, dim explanatory text (13 px, wrapped)
+struct UiNodeSpec
+{
+    juce::String type;              // "knobRow", "knob", "title", "description", "toggle", "choice"
+    juce::String parameter;         // single parameter id
+    juce::StringArray parameters;   // parameter ids for knobRow
+    juce::StringArray labels;       // captions under the controls
+    juce::String text;              // static text
+    juce::String textFrom;          // dynamic text source, e.g. "model.timbre"
+    juce::String componentId;       // registry id for "component" nodes
+    bool showCaption = false;       // choice: keep the widget's own caption
+    int height = 28;
+    int spaceBefore = 0;            // pixels above this node
+};
+
+struct UiSectionSpec
+{
+    juce::String id;
+    juce::String title;
+    int column = 5;
+    int height = 264;
+    int spaceAfterSectionTitle = 44;   // distance from frame top to the first child
+    std::vector<UiNodeSpec> children;
+};
+
+// Built-in default: used when no JSON file exists or parsing fails.
+inline UiSectionSpec defaultVoicesSection()
+{
+    UiSectionSpec s;
+    s.id = "voices";
+    s.title = "VOICES";
+    s.column = 5;
+    s.height = 264;
+    s.spaceAfterSectionTitle = 44;
+
+    auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
+
+    {
+        UiNodeSpec n;
+        n.type = "knobRow";
+        n.parameters = { "voiceCount", "spread" };
+        n.labels = { "Voices", "Pan Spread" };
+        n.height = 64;
+        n.spaceBefore = 0;
+        add(n);
+    }
+    {
+        UiNodeSpec n;
+        n.type = "title";
+        n.text = "STEAL MODE FILTER+AMP";
+        n.height = 18;
+        n.spaceBefore = 18;
+        add(n);
+    }
+    {
+        UiNodeSpec n;
+        n.type = "toggle";
+        n.parameter = "stealMode";
+        n.height = 28;
+        n.spaceBefore = 0;
+        add(n);
+    }
+    {
+        UiNodeSpec n;
+        n.type = "title";
+        n.text = "VOICE PHASE";
+        n.height = 18;
+        n.spaceBefore = 6;
+        add(n);
+    }
+    {
+        UiNodeSpec n;
+        n.type = "toggle";
+        n.parameter = "oscTrigger";
+        n.height = 28;
+        n.spaceBefore = 0;
+        add(n);
+    }
+
+    return s;
+}
+
+
+
+inline UiSectionSpec defaultFilterSection()
+{
+    UiSectionSpec s;
+    s.id = "filter";
+    s.title = "FILTER";
+    s.height = 268;
+    s.spaceAfterSectionTitle = 20;
+
+    auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
+
+    { UiNodeSpec n; n.type = "choice"; n.parameter = "filterType"; n.height = 28; n.spaceBefore = 0; add(n); }
+    { UiNodeSpec n; n.type = "toggle"; n.parameter = "filterMode"; n.height = 28; n.spaceBefore = 4; add(n); }
+    { UiNodeSpec n; n.type = "slider"; n.parameter = "cutoff"; n.text = "Cutoff"; n.height = 42; n.spaceBefore = 4; add(n); }
+    { UiNodeSpec n; n.type = "slider"; n.parameter = "resonance"; n.text = "Resonance"; n.height = 42; n.spaceBefore = 0; add(n); }
+    { UiNodeSpec n; n.type = "slider"; n.parameter = "drive"; n.text = "Drive"; n.height = 42; n.spaceBefore = 0; add(n); }
+    { UiNodeSpec n; n.type = "component"; n.componentId = "filterSubtype"; n.height = 46; n.spaceBefore = 0; add(n); }
+
+    return s;
+}
+
+inline UiSectionSpec defaultFilterEnvSection()
+{
+    UiSectionSpec s;
+    s.id = "filterEnv";
+    s.title = "FILTER ENVELOPE";
+    s.height = 300;
+    s.spaceAfterSectionTitle = 30;
+
+    {
+        UiNodeSpec n;
+        n.type = "vSliderRow";
+        n.parameters = { "filterAttack", "filterDecay", "filterSustain", "filterRelease" };
+        n.labels = { "A", "D", "S", "R" };
+        n.height = 210;
+        n.spaceBefore = 0;
+        s.children.push_back(n);
+    }
+    {
+        UiNodeSpec n;
+        n.type = "choice";
+        n.parameter = "envMode";
+        n.text = "Env Mode";
+        n.showCaption = true;
+        n.height = 46;
+        n.spaceBefore = 4;
+        s.children.push_back(n);
+    }
+
+    return s;
+}
+
+inline UiSectionSpec defaultAmpEnvSection()
+{
+    UiSectionSpec s;
+    s.id = "ampEnv";
+    s.title = "AMP ENVELOPE";
+    s.height = 302;
+    s.spaceAfterSectionTitle = 30;
+
+    {
+        UiNodeSpec n;
+        n.type = "vSliderRow";
+        n.parameters = { "ampAttack", "ampDecay", "ampSustain", "ampRelease" };
+        n.labels = { "A", "D", "S", "R" };
+        n.height = 202;
+        n.spaceBefore = 0;
+        s.children.push_back(n);
+    }
+    {
+        UiNodeSpec n;
+        n.type = "choice";
+        n.parameter = "ampEnvMode";
+        n.text = "Env Mode";
+        n.showCaption = true;
+        n.height = 46;
+        n.spaceBefore = 14;
+        s.children.push_back(n);
+    }
+
+    return s;
+}
+
+inline juce::var uiSectionToVar(const UiSectionSpec& s)
+{
+    auto* obj = new juce::DynamicObject();
+    obj->setProperty("id", s.id);
+    obj->setProperty("title", s.title);
+    obj->setProperty("column", s.column);
+    obj->setProperty("height", s.height);
+    obj->setProperty("spaceAfterSectionTitle", s.spaceAfterSectionTitle);
+
+    juce::Array<juce::var> kids;
+
+    for (const auto& n : s.children)
+    {
+        auto* node = new juce::DynamicObject();
+        node->setProperty("type", n.type);
+        node->setProperty("height", n.height);
+        node->setProperty("spaceBefore", n.spaceBefore);
+
+        if (n.parameter.isNotEmpty())
+            node->setProperty("parameter", n.parameter);
+        if (n.text.isNotEmpty())
+            node->setProperty("text", n.text);
+        if (n.componentId.isNotEmpty())
+            node->setProperty("componentId", n.componentId);
+        if (n.showCaption)
+            node->setProperty("showCaption", true);
+
+        if (! n.parameters.isEmpty())
+        {
+            juce::Array<juce::var> a;
+            for (const auto& p : n.parameters)
+                a.add(p);
+            node->setProperty("parameters", a);
+        }
+
+        if (! n.labels.isEmpty())
+        {
+            juce::Array<juce::var> a;
+            for (const auto& l : n.labels)
+                a.add(l);
+            node->setProperty("labels", a);
+        }
+
+        kids.add(juce::var(node));
+    }
+
+    obj->setProperty("children", kids);
+    return juce::var(obj);
+}
+
+inline juce::String defaultVoicesJson()
+{
+    auto* root = new juce::DynamicObject();
+    juce::Array<juce::var> sections;
+    sections.add(uiSectionToVar(defaultVoicesSection()));
+    root->setProperty("version", 1);
+    root->setProperty("sections", sections);
+    return juce::JSON::toString(juce::var(root), true);
+}
+
+inline bool parseUiNode(const juce::var& value, UiNodeSpec& out, juce::String& error)
+{
+    auto* obj = value.getDynamicObject();
+
+    if (obj == nullptr)
+    {
+        error = "child is not an object";
+        return false;
+    }
+
+    out.type = obj->getProperty("type").toString();
+    out.text = obj->getProperty("text").toString();
+    out.textFrom = obj->getProperty("textFrom").toString();
+    out.componentId = obj->getProperty("componentId").toString();
+    out.showCaption = (bool) obj->getProperty("showCaption");
+    out.height = obj->hasProperty("height") ? (int) obj->getProperty("height") : 28;
+
+    // Readable names; the shorter legacy keys still work.
+    out.parameter = obj->getProperty("parameter").toString();
+
+    if (out.parameter.isEmpty())
+        out.parameter = obj->getProperty("param").toString();
+
+    out.spaceBefore = obj->hasProperty("spaceBefore")
+                          ? (int) obj->getProperty("spaceBefore")
+                          : (obj->hasProperty("gap") ? (int) obj->getProperty("gap") : 0);
+
+    if (auto* arr = obj->getProperty("parameters").getArray())
+        for (const auto& p : *arr)
+            out.parameters.add(p.toString());
+    else if (auto* arr = obj->getProperty("params").getArray())
+        for (const auto& p : *arr)
+            out.parameters.add(p.toString());
+
+    if (auto* arr = obj->getProperty("labels").getArray())
+        for (const auto& l : *arr)
+            out.labels.add(l.toString());
+
+    if (out.type.isEmpty())
+    {
+        error = "child without type";
+        return false;
+    }
+
+    return true;
+}
+
+inline bool parseUiSection(const juce::var& value, UiSectionSpec& out, juce::String& error)
+{
+    auto* obj = value.getDynamicObject();
+
+    if (obj == nullptr)
+    {
+        error = "section is not an object";
+        return false;
+    }
+
+    out.id = obj->getProperty("id").toString();
+    out.title = obj->getProperty("title").toString();
+    out.column = obj->hasProperty("column") ? (int) obj->getProperty("column") : 5;
+    out.height = obj->hasProperty("height") ? (int) obj->getProperty("height") : 264;
+    out.spaceAfterSectionTitle =
+        obj->hasProperty("spaceAfterSectionTitle")
+            ? (int) obj->getProperty("spaceAfterSectionTitle")
+            : (obj->hasProperty("topOffset") ? (int) obj->getProperty("topOffset") : 44);
+    out.children.clear();
+
+    if (out.id.isEmpty())
+    {
+        error = "section id missing";
+        return false;
+    }
+
+    auto* kids = obj->getProperty("children").getArray();
+
+    if (kids == nullptr)
+    {
+        error = "section children missing";
+        return false;
+    }
+
+    for (const auto& kid : *kids)
+    {
+        UiNodeSpec n;
+
+        if (! parseUiNode(kid, n, error))
+            return false;
+
+        out.children.push_back(std::move(n));
+    }
+
+    return true;
+}
+
+// Accepts either a single section object or { "version": 1, "sections": [ ... ] }
+inline bool parseUiSectionFile(const juce::File& file, const juce::String& sectionId,
+                               UiSectionSpec& out, juce::String& error)
+{
+    if (! file.existsAsFile())
+    {
+        error = "file not found";
+        return false;
+    }
+
+    const auto parsed = juce::JSON::parse(file);
+
+    if (parsed.isVoid())
+    {
+        error = "invalid JSON";
+        return false;
+    }
+
+    juce::var sectionValue = parsed;
+
+    if (auto* obj = parsed.getDynamicObject())
+        if (auto* sections = obj->getProperty("sections").getArray())
+        {
+            if (sections->isEmpty())
+            {
+                error = "sections array is empty";
+                return false;
+            }
+
+            sectionValue = juce::var();
+
+            for (const auto& candidate : *sections)
+            {
+                if (auto* c = candidate.getDynamicObject())
+                {
+                    const auto candidateId = c->getProperty("id").toString();
+
+                    if (sectionId.isEmpty() || candidateId == sectionId)
+                    {
+                        sectionValue = candidate;
+                        break;
+                    }
+                }
+            }
+
+            if (sectionValue.isVoid())
+            {
+                error = "section '" + sectionId + "' not found";
+                return false;
+            }
+        }
+
+    return parseUiSection(sectionValue, out, error);
+}
+
+} // namespace polyui
