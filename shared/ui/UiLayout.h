@@ -10,6 +10,9 @@
 namespace polyui
 {
 
+// Bumped whenever the section schema changes in a breaking way.
+inline constexpr int uiSchemaVersion = 2;
+
 // Vocabulary
 //   section -> "title"    : the heading inside the section frame
 //   heading -> "title"    : a caption above a control (accent, 11 px bold)
@@ -334,26 +337,28 @@ inline UiSectionSpec defaultMacroOscSection(int height = 376, bool threeParamete
     { UiNodeSpec n; n.type = "custom"; n.componentId = "modelRow"; n.height = 28; n.spaceBefore = 0; add(n); }
     { UiNodeSpec n; n.type = "component"; n.componentId = "modelDescription"; n.height = 34; n.spaceBefore = 4; add(n); }
 
-    auto parameterGroup = [&](const juce::String& title, const juce::String& descriptionId,
+    auto parameterGroup = [&](const juce::String& title, const juce::String& titleId,
+                              const juce::String& descriptionId,
                               const juce::String& parameter, int sliderHeight)
     {
-        { UiNodeSpec n; n.type = "title"; n.text = title; n.height = 12; n.spaceBefore = 8; add(n); }
+        { UiNodeSpec n; n.type = "title"; n.text = title; n.componentId = titleId;
+          n.height = 12; n.spaceBefore = 8; add(n); }
         { UiNodeSpec n; n.type = "component"; n.componentId = descriptionId;
           n.height = 16; n.spaceBefore = 2; add(n); }
-        { UiNodeSpec n; n.type = "slider"; n.parameter = parameter; n.height = sliderHeight;
-          n.spaceBefore = 4; n.showCaption = false; add(n); }
+        { UiNodeSpec n; n.type = "slider"; n.parameter = parameter; n.text = title;
+          n.height = sliderHeight; n.spaceBefore = 4; n.showCaption = false; add(n); }
     };
 
     if (threeParameters)
     {
-        parameterGroup("HARMONICS", "harmonicsDescription", "harmonics", 24);
-        parameterGroup("TIMBRE", "timbreDescription", "timbre", 24);
-        parameterGroup("MORPH", "morphDescription", "morph", 24);
+        parameterGroup("HARMONICS", "harmonicsTitle", "harmonicsDescription", "harmonics", 24);
+        parameterGroup("TIMBRE", "timbreTitle", "timbreDescription", "timbre", 24);
+        parameterGroup("MORPH", "morphTitle", "morphDescription", "morph", 24);
     }
     else
     {
-        parameterGroup("TIMBRE", "timbreDescription", "timbre", 28);
-        parameterGroup("COLOR", "colorDescription", "color", 28);
+        parameterGroup("TIMBRE", "timbreTitle", "timbreDescription", "timbre", 28);
+        parameterGroup("COLOR", "colorTitle", "colorDescription", "color", 28);
     }
 
     { UiNodeSpec n; n.type = "slider"; n.parameter = "noise"; n.text = "Noise";
@@ -422,7 +427,7 @@ inline juce::String defaultVoicesJson()
     auto* root = new juce::DynamicObject();
     juce::Array<juce::var> sections;
     sections.add(uiSectionToVar(defaultVoicesSection()));
-    root->setProperty("version", 1);
+    root->setProperty("version", uiSchemaVersion);
     root->setProperty("sections", sections);
     return juce::JSON::toString(juce::var(root), true);
 }
@@ -519,6 +524,16 @@ inline bool parseUiSection(const juce::var& value, UiSectionSpec& out, juce::Str
     }
 
     return true;
+}
+
+inline int uiFileVersion(const juce::File& file)
+{
+    const auto parsed = juce::JSON::parse(file);
+
+    if (auto* obj = parsed.getDynamicObject())
+        return (int) obj->getProperty("version");
+
+    return 0;
 }
 
 // Accepts either a single section object or { "version": 1, "sections": [ ... ] }

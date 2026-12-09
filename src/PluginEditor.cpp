@@ -284,6 +284,36 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     macroOscSection->build(uiSectionFile("macroOsc.json"), "macroOsc",
                            defaultMacroOscSection(420, true));
 
+    // Keep the value-in-title behaviour for the parameter captions.
+    if (auto* knob = dynamic_cast<MacroSixKnob*>(
+            macroOscSection->getControlForParameter("harmonics")))
+        if (auto* title = dynamic_cast<juce::Label*>(
+                macroOscSection->getComponent("harmonicsTitle")))
+            knob->onDragText = [title](const juce::String& valueText)
+            {
+                title->setText(valueText.isEmpty() ? juce::String("HARMONICS") : valueText,
+                               juce::dontSendNotification);
+            };
+    if (auto* knob = dynamic_cast<MacroSixKnob*>(
+            macroOscSection->getControlForParameter("timbre")))
+        if (auto* title = dynamic_cast<juce::Label*>(
+                macroOscSection->getComponent("timbreTitle")))
+            knob->onDragText = [title](const juce::String& valueText)
+            {
+                title->setText(valueText.isEmpty() ? juce::String("TIMBRE") : valueText,
+                               juce::dontSendNotification);
+            };
+    if (auto* knob = dynamic_cast<MacroSixKnob*>(
+            macroOscSection->getControlForParameter("morph")))
+        if (auto* title = dynamic_cast<juce::Label*>(
+                macroOscSection->getComponent("morphTitle")))
+            knob->onDragText = [title](const juce::String& valueText)
+            {
+                title->setText(valueText.isEmpty() ? juce::String("MORPH") : valueText,
+                               juce::dontSendNotification);
+            };
+
+
     modMatrixSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     modMatrixSection->registerCustomLayout("modMatrix",
                                            [this](juce::Rectangle<int> r,

@@ -62,9 +62,12 @@ public:
         juce::String error;
         const bool ok = parseUiSectionFile(jsonFile, sectionId, parsed, error);
 
+        // Older schema versions are migrated by rewriting the file.
+        const bool staleVersion = uiFileVersion(jsonFile) < uiSchemaVersion;
+
         // A section that references a custom layout which no longer exists is
         // stale (older file layout) - use the built-in spec instead.
-        bool stale = false;
+        bool stale = staleVersion;
 
         if (ok)
             for (const auto& node : parsed.children)
