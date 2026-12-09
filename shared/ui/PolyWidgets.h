@@ -321,13 +321,29 @@ public:
     // when the drag ends.
     std::function<void(const juce::String&)> onDragText;
 
+    // Aligns the knob circle inside its component (labels keep the full width).
+    enum class RotaryAlign { Centre, Left, Right };
+
+    void setRotaryAlign(RotaryAlign alignment)
+    {
+        rotaryAlign = alignment;
+        resized();
+    }
+
+    // Caption alignment for the row edge knobs.
+    void setCaptionJustification(juce::Justification justification)
+    {
+        captionJustification = justification;
+        resized();
+    }
+
     // Places the caption underneath the control instead of above it.
     void setLabelBelow(bool shouldBeBelow)
     {
         labelBelow = shouldBeBelow;
 
         if (shouldBeBelow)
-            label.setJustificationType(juce::Justification::centred);
+            label.setJustificationType(captionJustification);
         else
             label.setJustificationType(style == MacroSixKnobStyle::Vertical
                                            || style == MacroSixKnobStyle::Rotary
@@ -409,7 +425,15 @@ public:
         }
         else if (style == MacroSixKnobStyle::Rotary)
         {
-            slider.setBounds(r.reduced(2, 0));
+            const int diameter = juce::jmin(r.getWidth(), r.getHeight());
+            auto area = r;
+
+            if (rotaryAlign == RotaryAlign::Left)
+                area = r.withWidth(juce::jmax(1, diameter));
+            else if (rotaryAlign == RotaryAlign::Right)
+                area = r.withLeft(r.getRight() - juce::jmax(1, diameter));
+
+            slider.setBounds(area.reduced(2, 0));
         }
         else
         {
@@ -466,6 +490,8 @@ private:
     bool dragging = false;
     bool rightShowing = false;
     bool showLabel = true;
+    RotaryAlign rotaryAlign = RotaryAlign::Centre;
+    juce::Justification captionJustification = juce::Justification::centred;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
 };
 

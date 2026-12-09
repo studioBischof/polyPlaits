@@ -134,6 +134,45 @@ public:
             const bool gridded = node.type == "knobRow" || node.type == "vSliderRow"
                                  || node.type == "knobGrid" || node.type == "componentRow";
 
+            // Knob rows: equal columns, but the circles of the outer knobs sit
+            // on the row edges and their captions align to the circle side.
+            if (node.type == "knobRow" && comps.size() > 1)
+            {
+                constexpr int innerGap = 6;
+                const int count = (int) comps.size();
+                const int itemWidth = (width - innerGap * (count - 1)) / count;
+
+                for (int i = 0; i < count; ++i)
+                {
+                    auto* knob = dynamic_cast<MacroSixKnob*>(comps[(size_t) i]);
+
+                    if (knob != nullptr)
+                    {
+                        if (i == 0)
+                        {
+                            knob->setRotaryAlign(MacroSixKnob::RotaryAlign::Left);
+                            knob->setCaptionJustification(juce::Justification::centredLeft);
+                        }
+                        else if (i == count - 1)
+                        {
+                            knob->setRotaryAlign(MacroSixKnob::RotaryAlign::Right);
+                            knob->setCaptionJustification(juce::Justification::centredRight);
+                        }
+                        else
+                        {
+                            knob->setRotaryAlign(MacroSixKnob::RotaryAlign::Centre);
+                            knob->setCaptionJustification(juce::Justification::centred);
+                        }
+                    }
+
+                    comps[(size_t) i]->setBounds(x + i * (itemWidth + innerGap), y,
+                                                 itemWidth, node.height);
+                }
+
+                y += node.height;
+                continue;
+            }
+
             if (gridded && comps.size() > 1)
             {
                 constexpr int innerGap = 6;
