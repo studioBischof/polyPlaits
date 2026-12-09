@@ -48,7 +48,7 @@ public:
                 const float width =
                     juce::GlyphArrangement::getStringWidth(font, labelText);
                 const float centreX = (float)area.getCentreX();
-                const float underlineY = (float)area.getBottom() - 4.0f;
+                const float underlineY = (float)area.getBottom() - 2.0f;
                 g.fillRect(juce::Rectangle<float>(
                     centreX - width * 0.5f, underlineY, width, 2.0f));
             }
@@ -97,9 +97,9 @@ public:
     void resized() override
     {
         if (framed)
-            pathSwitch.setBounds(getWidth() - 72, 0, 70, 16);
+            pathSwitch.setBounds(getWidth() - 72, 0, 70, 18);
         else
-            pathSwitch.setBounds(getWidth() - 74, 3, 70, 16);
+            pathSwitch.setBounds(getWidth() - 74, 3, 70, 18);
     }
 
     // When the scope lives inside a section frame the frame supplies border and
