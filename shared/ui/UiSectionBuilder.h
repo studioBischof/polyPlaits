@@ -35,9 +35,16 @@ public:
     // Bespoke content (mod matrix, model row, scope) keeps its layout in the
     // editor; the JSON still provides frame, title and height.
     void registerCustomLayout(const juce::String& id,
-                              std::function<void(juce::Rectangle<int>)> layoutFn)
+                              std::function<void(juce::Rectangle<int>,
+                                                 const UiNodeSpec&)> layoutFn)
     {
         customLayouts[id] = std::move(layoutFn);
+    }
+
+    juce::Component* getComponent(const juce::String& id) const
+    {
+        const auto found = registry.find(id);
+        return found != registry.end() ? found->second : nullptr;
     }
 
     juce::Component* getControlForParameter(const juce::String& parameterId) const
@@ -55,10 +62,21 @@ public:
         juce::String error;
         const bool ok = parseUiSectionFile(jsonFile, sectionId, parsed, error);
 
-        spec = ok ? parsed : fallbackSpec;
-        parsedFromFile = ok;
+        // A section that references a custom layout which no longer exists is
+        // stale (older file layout) - use the built-in spec instead.
+        bool stale = false;
 
-        if (! ok && ! jsonFile.existsAsFile())
+        if (ok)
+            for (const auto& node : parsed.children)
+                if (node.type == "custom"
+                    && customLayouts.find(node.componentId) == customLayouts.end())
+                    stale = true;
+
+        const bool useParsed = ok && ! stale;
+        spec = useParsed ? parsed : fallbackSpec;
+        parsedFromFile = useParsed;
+
+        if (! useParsed && (! jsonFile.existsAsFile() || stale))
         {
             jsonFile.getParentDirectory().createDirectory();
             jsonFile.replaceWithText(uiSpecToJson(fallbackSpec));
@@ -100,7 +118,7 @@ public:
                 const auto found = customLayouts.find(node.componentId);
 
                 if (found != customLayouts.end() && found->second != nullptr)
-                    found->second({ x, y, width, node.height });
+                    found->second({ x, y, width, node.height }, node);
 
                 y += node.height;
                 continue;
@@ -237,6 +255,10 @@ private:
 
             auto knob = std::make_unique<MacroSixKnob>(apvts, node.parameter, text,
                                                        MacroSixKnobStyle::Horizontal);
+
+            if (! node.showCaption)
+                knob->setLabelVisible(false);
+
             add(std::move(knob), node.parameter);
             return;
         }
@@ -282,6 +304,10 @@ private:
             styleCaptionLabel(*label);
             label->setJustificationType(juce::Justification::centredLeft);
             label->setInterceptsMouseClicks(false, false);
+
+            if (node.componentId.isNotEmpty())
+                registry[node.componentId] = label.get();
+
             add(std::move(label), {});
             return;
         }
@@ -305,6 +331,10 @@ private:
             editor->setJustification(juce::Justification::topLeft);
             editor->setInterceptsMouseClicks(false, false);
             editor->setText(text, false);
+
+            if (node.componentId.isNotEmpty())
+                registry[node.componentId] = editor.get();
+
             add(std::move(editor), {});
             return;
         }
@@ -356,7 +386,8 @@ private:
     std::vector<std::unique_ptr<juce::Component>> controls;
     std::vector<std::vector<juce::Component*>> nodeComponents;
     std::map<juce::String, juce::Component*> registry;
-    std::map<juce::String, std::function<void(juce::Rectangle<int>)>> customLayouts;
+    std::map<juce::String, std::function<void(juce::Rectangle<int>,
+                                              const UiNodeSpec&)>> customLayouts;
     std::map<juce::String, juce::Component*> controlsByParameter;
     bool parsedFromFile = false;
 };

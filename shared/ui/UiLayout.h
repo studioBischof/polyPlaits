@@ -288,6 +288,85 @@ inline UiSectionSpec defaultScopeSection(int height = 226)
     return s;
 }
 
+
+
+inline UiSectionSpec defaultFilterModsSection()
+{
+    UiSectionSpec s;
+    s.id = "filterMods";
+    s.title = "FILTER MODS";
+    s.height = 334;
+    s.spaceAfterSectionTitle = 80;
+
+    {
+        UiNodeSpec n;
+        n.type = "knobRow";
+        n.parameters = { "keytrack", "filterEnvAmount" };
+        n.labels = { "Keytrack", "EG Amount" };
+        n.height = 64;
+        n.spaceBefore = 0;
+        s.children.push_back(n);
+    }
+    {
+        UiNodeSpec n;
+        n.type = "knobRow";
+        n.parameters = { "lfoAmount", "velocityToCutoff" };
+        n.labels = { "LFO Amount", "Velocity Amount" };
+        n.height = 64;
+        n.spaceBefore = 56;
+        s.children.push_back(n);
+    }
+
+    return s;
+}
+
+// Braids: timbre + colour. Plaits: harmonics + timbre + morph.
+inline UiSectionSpec defaultMacroOscSection(int height = 376, bool threeParameters = false)
+{
+    UiSectionSpec s;
+    s.id = "macroOsc";
+    s.title = "MACRO OSC";
+    s.height = height;
+    s.spaceAfterSectionTitle = 26;
+
+    auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
+
+    { UiNodeSpec n; n.type = "custom"; n.componentId = "modelRow"; n.height = 28; n.spaceBefore = 0; add(n); }
+    { UiNodeSpec n; n.type = "component"; n.componentId = "modelDescription"; n.height = 34; n.spaceBefore = 4; add(n); }
+
+    auto parameterGroup = [&](const juce::String& title, const juce::String& descriptionId,
+                              const juce::String& parameter, int sliderHeight)
+    {
+        { UiNodeSpec n; n.type = "title"; n.text = title; n.height = 12; n.spaceBefore = 8; add(n); }
+        { UiNodeSpec n; n.type = "component"; n.componentId = descriptionId;
+          n.height = 16; n.spaceBefore = 2; add(n); }
+        { UiNodeSpec n; n.type = "slider"; n.parameter = parameter; n.height = sliderHeight;
+          n.spaceBefore = 4; n.showCaption = false; add(n); }
+    };
+
+    if (threeParameters)
+    {
+        parameterGroup("HARMONICS", "harmonicsDescription", "harmonics", 24);
+        parameterGroup("TIMBRE", "timbreDescription", "timbre", 24);
+        parameterGroup("MORPH", "morphDescription", "morph", 24);
+    }
+    else
+    {
+        parameterGroup("TIMBRE", "timbreDescription", "timbre", 28);
+        parameterGroup("COLOR", "colorDescription", "color", 28);
+    }
+
+    { UiNodeSpec n; n.type = "slider"; n.parameter = "noise"; n.text = "Noise";
+      n.showCaption = true; n.height = threeParameters ? 38 : 42;
+      n.spaceBefore = 8; add(n); }
+
+    { UiNodeSpec n; n.type = "title"; n.text = "TUNING"; n.height = 12; n.spaceBefore = 6; add(n); }
+    { UiNodeSpec n; n.type = "knobRow"; n.parameters = { "tuning", "fineTuning" };
+      n.labels = { "Coarse", "Fine" }; n.height = 64; n.spaceBefore = 2; add(n); }
+
+    return s;
+}
+
 inline juce::var uiSectionToVar(const UiSectionSpec& s)
 {
     auto* obj = new juce::DynamicObject();

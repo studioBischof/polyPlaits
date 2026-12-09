@@ -773,7 +773,7 @@ public:
 
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override
     {
-        const auto r = getLocalBounds().reduced(1);
+        const auto r = getLocalBounds();
         const bool on = getToggleState();
 
         if (flashing)

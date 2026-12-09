@@ -348,7 +348,7 @@ public:
         g.setColour(button.getToggleState()
                         ? button.findColour(juce::TextButton::buttonOnColourId)
                         : button.findColour(juce::ComboBox::outlineColourId));
-        g.drawRect(full.reduced(1), 1);
+        g.drawRect(full, 1);
     }
 
     juce::Label* createSliderTextBox(juce::Slider& slider) override

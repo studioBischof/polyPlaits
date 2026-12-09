@@ -88,7 +88,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     content.setBounds(0, 0, 1180, 700);
 
     // Section frames sit behind the controls and define the TOS-style grid.
-    for (auto* frame : { &filterModsFrame, &voiceHoldFrame, &ampFrame })
+    for (auto* frame : { &voiceHoldFrame, &ampFrame })
         content.addAndMakeVisible(*frame);
 
     titleLabel.setText("polyPlaits", juce::dontSendNotification);
@@ -199,12 +199,6 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     prevModelButton.onClick = [stepModel] { stepModel(-1); };
     nextModelButton.onClick = [stepModel] { stepModel(1); };
 
-    addKnob(0, "tuning", "Coarse", MacroSixKnobStyle::Rotary, 56);
-    addKnob(0, "fineTuning", "Fine", MacroSixKnobStyle::Rotary, 56);
-    addKnob(0, "harmonics", "Harmonics");
-    addKnob(0, "timbre", "Timbre");
-    addKnob(0, "morph", "Morph");
-    addKnob(0, "noise", "NOISE");
 
     // Harmonics/timbre/morph show their title and description above the
     // slider. The knob's own caption is hidden; instead the title above it
@@ -244,10 +238,6 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
             }
         }
 
-    addKnob(1, "keytrack", "Keytrack", MacroSixKnobStyle::Rotary, 42);
-    addKnob(1, "filterEnvAmount", "EG Amount", MacroSixKnobStyle::Rotary, 42);
-    addKnob(1, "lfoAmount", "LFO Amount", MacroSixKnobStyle::Rotary, 42);
-    addKnob(1, "velocityToCutoff", "Velocity Amount", MacroSixKnobStyle::Rotary, 42);
 
     auto subtypeChoice = std::make_unique<FilterSubtypeChoice>(processor.apvts);
     filterSubtypeControl = subtypeChoice.get();
@@ -281,22 +271,31 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     lfoSection->build(uiSectionFile("lfo.json"), "lfo", defaultLfoSection());
 
     macroOscSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
-    macroOscSection->registerCustomLayout("macroOsc",
-                                          [this](juce::Rectangle<int> r)
-                                          { layoutMacroOscSection(r); });
+    macroOscSection->registerComponent("modelDescription", &modelDescription);
+    macroOscSection->registerComponent("harmonicsTitle", &harmonicsTitle);
+    macroOscSection->registerComponent("harmonicsDescription", &harmonicsDescription);
+    macroOscSection->registerComponent("timbreTitle", &timbreTitle);
+    macroOscSection->registerComponent("timbreDescription", &timbreDescription);
+    macroOscSection->registerComponent("morphTitle", &morphTitle);
+    macroOscSection->registerComponent("morphDescription", &morphDescription);
+    macroOscSection->registerCustomLayout("modelRow",
+                                          [this](juce::Rectangle<int> r, const UiNodeSpec&)
+                                          { layoutModelRow(r); });
     macroOscSection->build(uiSectionFile("macroOsc.json"), "macroOsc",
-                           defaultMacroOscSection(420));
+                           defaultMacroOscSection(420, true));
 
     modMatrixSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     modMatrixSection->registerCustomLayout("modMatrix",
-                                           [this](juce::Rectangle<int> r)
-                                           { layoutModMatrixSection(r); });
+                                           [this](juce::Rectangle<int> r,
+                                                  const UiNodeSpec& node)
+                                           { layoutModMatrixSection(r, node); });
     modMatrixSection->build(uiSectionFile("modMatrix.json"), "modMatrix",
                             defaultModMatrixSection());
 
     scopeSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     scopeSection->registerCustomLayout("scope",
-                                       [this](juce::Rectangle<int> r)
+                                       [this](juce::Rectangle<int> r,
+                                              const UiNodeSpec&)
                                        {
                                            if (scope != nullptr)
                                                scope->setBounds(r.getX() + 8, r.getY() + 18,
@@ -304,6 +303,10 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
                                                                 r.getHeight() - 26);
                                        });
     scopeSection->build(uiSectionFile("scope.json"), "scope", defaultScopeSection(182));
+
+    filterModsSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
+    filterModsSection->build(uiSectionFile("filterMods.json"), "filterMods",
+                             defaultFilterModsSection());
 
     const int initialFilterType =
         juce::jlimit(0, 5, (int)processor.apvts.getRawParameterValue("filterType")->load());
@@ -841,7 +844,8 @@ void MacroSixEditor::applyNumbersMode()
 
     for (auto* section : { voicesSection.get(), filterSection.get(),
                            filterEnvSection.get(), ampEnvSection.get(),
-                           voiceHoldSection.get(), ampSection.get(), lfoSection.get() })
+                           voiceHoldSection.get(), ampSection.get(), lfoSection.get(),
+                           filterModsSection.get(), macroOscSection.get() })
         if (section != nullptr)
             for (auto& control : section->getControls())
                 if (auto* knob = dynamic_cast<MacroSixKnob*>(control.get()))
@@ -1281,65 +1285,43 @@ void MacroSixEditor::reloadVoicesSection()
     content.repaint();
 }
 
-void MacroSixEditor::layoutMacroOscSection(juce::Rectangle<int> frame)
+void MacroSixEditor::layoutModelRow(juce::Rectangle<int> frame)
 {
-    const int x = frame.getX() + 8;
-    const int y = frame.getY() + 26;
-    const int w = frame.getWidth() - 16;
-
+    // Model dropdown plus the two navigation arrows.
     if (! columns[0].empty())
-        columns[0][0]->setBounds(x, y, 138, 28);            // model
+        columns[0][0]->setBounds(frame.getX(), frame.getY(), 138, 28);
 
-    prevModelButton.setBounds(x + 142, y, 28, 28);
-    nextModelButton.setBounds(x + 172, y, 28, 28);
-    modelDescription.setBounds(x, y + 32, w, 34);
-
-    harmonicsTitle.setBounds(x, y + 70, w, 12);
-    harmonicsDescription.setBounds(x, y + 84, w, 16);
-
-    if (columns[0].size() > 3)
-        columns[0][3]->setBounds(x, y + 104, w, 24);        // harmonics
-
-    timbreTitle.setBounds(x, y + 134, w, 12);
-    timbreDescription.setBounds(x, y + 148, w, 16);
-
-    if (columns[0].size() > 4)
-        columns[0][4]->setBounds(x, y + 168, w, 24);        // timbre
-
-    morphTitle.setBounds(x, y + 198, w, 12);
-    morphDescription.setBounds(x, y + 212, w, 16);
-
-    if (columns[0].size() > 5)
-        columns[0][5]->setBounds(x, y + 232, w, 24);        // morph
-
-    if (columns[0].size() > 6)
-        columns[0][6]->setBounds(x, y + 262, w, 38);        // noise
-
-    tuningLabel.setBounds(x, y + 304, w, 12);
-
-    if (columns[0].size() > 2)
-    {
-        columns[0][1]->setBounds(x, y + 318, 104, 64);      // coarse
-        columns[0][2]->setBounds(x + 104, y + 318, 104, 64);// fine
-    }
+    prevModelButton.setBounds(frame.getX() + 142, frame.getY(), 28, 28);
+    nextModelButton.setBounds(frame.getX() + 172, frame.getY(), 28, 28);
 }
 
-void MacroSixEditor::layoutModMatrixSection(juce::Rectangle<int> frame)
+void MacroSixEditor::layoutModMatrixSection(juce::Rectangle<int> frame,
+                                            const UiNodeSpec& node)
 {
-    const int x = frame.getX() + 12;
+    const int x = frame.getX();
     const int y = frame.getY();
 
+    auto headerText = [&node](int index, const juce::String& fallback)
+    {
+        return index < node.labels.size() ? node.labels[index] : fallback;
+    };
+
+    modSourceHeader.setText(headerText(0, "SOURCE"), juce::dontSendNotification);
+    modDestHeader.setText(headerText(1, "DEST"), juce::dontSendNotification);
+    modAmountHeader.setText(headerText(2, "AMOUNT"), juce::dontSendNotification);
+
+    // Content spans the same 200 px as the dropdown sections (12 px inset each side).
     modSourceHeader.setBounds(x, y + 24, 80, 14);
-    modDestHeader.setBounds(x + 86, y + 24, 80, 14);
-    modAmountHeader.setBounds(x + 152, y + 24, 64, 14);
+    modDestHeader.setBounds(x + 87, y + 24, 80, 14);
+    modAmountHeader.setBounds(x + 162, y + 24, 50, 14);
 
     for (int i = 0; i < 4; ++i)
     {
         const int rowY = y + 42 + i * 64;
-        modSourceBox[(size_t) i].setBounds(x, rowY, 82, 28);
-        modDestBox[(size_t) i].setBounds(x + 86, rowY, 82, 28);
-        modAmountSlider[(size_t) i].setBounds(x + 172, rowY + 2, 24, 24);
-        modAmountValue[(size_t) i].setBounds(x + 160, rowY + 28, 48, 12);
+        modSourceBox[(size_t) i].setBounds(x, rowY, 80, 28);
+        modDestBox[(size_t) i].setBounds(x + 87, rowY, 80, 28);
+        modAmountSlider[(size_t) i].setBounds(x + 174, rowY + 2, 26, 26);
+        modAmountValue[(size_t) i].setBounds(x + 162, rowY + 30, 50, 12);
     }
 }
 
@@ -1413,7 +1395,6 @@ void MacroSixEditor::resized()
                                  presetSaveAsWidth, 28);
 
     // ---- TOS grid: five columns, every frame runs down to y = 682 ----
-    filterModsFrame.setBounds(258, 348, 224, 334);
     lfoFrame.setBounds(738, 64, 224, 320);
     voiceHoldFrame.setBounds(978, 344, 184, 84);
     ampFrame.setBounds(978, 444, 184, 238);
@@ -1430,14 +1411,9 @@ void MacroSixEditor::resized()
     if (filterSection != nullptr)
         filterSection->layout({ 258, 64, 224, filterSection->getSpec().height });
 
-    if (columns[1].size() > 0)
-        columns[1][0]->setBounds(270, 428, 104, 64);    // keytrack
-    if (columns[1].size() > 1)
-        columns[1][1]->setBounds(366, 428, 104, 64);    // eg amount
-    if (columns[1].size() > 2)
-        columns[1][2]->setBounds(270, 548, 104, 64);    // lfo amount
-    if (columns[1].size() > 3)
-        columns[1][3]->setBounds(366, 548, 104, 64);    // velocity amount
+
+    if (filterModsSection != nullptr)
+        filterModsSection->layout({ 258, 348, 224, filterModsSection->getSpec().height });
 
     // ---- Column 3: envelopes (ui/filterEnv.json + ui/ampEnv.json) ----
     if (filterEnvSection != nullptr)
