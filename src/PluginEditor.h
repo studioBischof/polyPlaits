@@ -125,7 +125,6 @@ private:
 
 
 
-    MacroSixSectionFrame lfoFrame { "LFO CONFIG" };
     MacroSixSectionFrame voiceHoldFrame { "VOICE HOLD" };
     MacroSixSectionFrame ampFrame { "AMP" };
 

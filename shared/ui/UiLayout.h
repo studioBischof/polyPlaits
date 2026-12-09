@@ -11,7 +11,7 @@ namespace polyui
 {
 
 // Bumped whenever the section schema changes in a breaking way.
-inline constexpr int uiSchemaVersion = 4;
+inline constexpr int uiSchemaVersion = 5;
 
 // Vocabulary
 //   section -> "title"    : the heading inside the section frame
@@ -36,7 +36,6 @@ struct UiSectionSpec
 {
     juce::String id;
     juce::String title;
-    int column = 5;
     int height = 264;
     int spaceAfterSectionTitle = 44;   // distance from frame top to the first child
     std::vector<UiNodeSpec> children;
@@ -48,7 +47,6 @@ inline UiSectionSpec defaultVoicesSection()
     UiSectionSpec s;
     s.id = "voices";
     s.title = "VOICES";
-    s.column = 5;
     s.height = 264;
     s.spaceAfterSectionTitle = 44;
 
@@ -379,7 +377,6 @@ inline juce::var uiSectionToVar(const UiSectionSpec& s)
     auto* obj = new juce::DynamicObject();
     obj->setProperty("id", s.id);
     obj->setProperty("title", s.title);
-    obj->setProperty("column", s.column);
     obj->setProperty("height", s.height);
     obj->setProperty("spaceAfterSectionTitle", s.spaceAfterSectionTitle);
 
@@ -495,7 +492,6 @@ inline bool parseUiSection(const juce::var& value, UiSectionSpec& out, juce::Str
 
     out.id = obj->getProperty("id").toString();
     out.title = obj->getProperty("title").toString();
-    out.column = obj->hasProperty("column") ? (int) obj->getProperty("column") : 5;
     out.height = obj->hasProperty("height") ? (int) obj->getProperty("height") : 264;
     out.spaceAfterSectionTitle =
         obj->hasProperty("spaceAfterSectionTitle")
