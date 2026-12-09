@@ -29,11 +29,11 @@ Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026.
 - [x] Noise-Regler: Mitte 0, links Pink Noise (-50), rechts White Noise (+50), fein um 0,
       folgt Amp- und Filter-ADSR (Attack/Decay/Sustain/Release)
 - [x] Tuning: globales Preset-Tuning -2..+2 Oktaven, Anzeige in
-      Halbtönen (-24..+24), Default 0
-- [x] Fine Tuning: ±100 Cent (Default 0) zum Feinstimmen
+      HalbtÃ¶nen (-24..+24), Default 0
+- [x] Fine Tuning: Â±100 Cent (Default 0) zum Feinstimmen
       gegen andere Instrumente
 - [x] Latch/Kill unter den OSC-Reglern: gehaltene Noten werden gespeichert,
-      ein neuer Akkord nach vollständigem Loslassen ersetzt sie; Kill leert den Speicher
+      ein neuer Akkord nach vollstÃ¤ndigem Loslassen ersetzt sie; Kill leert den Speicher
 - [x] Modmatrix: 4 Slots; Modwheel (CC1), Velocity, Aftertouch, LFO,
       Amp Env, Filter Env
       auf Harmonics, Timbre, Morph, Cutoff, Resonance, Pan, Pitch, Amp
@@ -56,8 +56,8 @@ Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026.
       Dark (grÃ¼n), Light (Atari-ST-SchwarzweiÃŸ) und Inverse
       (schwarz/weiÃŸ, komplett ohne Farbe); die Auswahl wird im
       Plugin-State bzw. DAW-Preset gespeichert
-- [x] Size-Button in der Titelzeile: füllt das verfügbare Display;
-e      erneuter Klick stellt die vorherige Fenstergröße wieder her
+- [x] Size-Button in der Titelzeile: fÃ¼llt das verfÃ¼gbare Display;
+e      erneuter Klick stellt die vorherige FenstergrÃ¶ÃŸe wieder her
 - [x] Filtermodus Poly/Paraphonic: ein gemeinsames Filter fÃ¼r alle Noten
 - [x] Master Volume oben rechts in der Titelzeile
 - [x] Bipolare Regler (EG Amount, Velocity, Keytrack, LFO Amount,
@@ -178,16 +178,16 @@ Presets liegen als XML-Dateien in:
   Fade-out 0-7,5 s (Default 0), Amount auf Cutoff (-100â€¦+100 %, Default 0),
   Amount auf Amp (âˆ’100â€¦+100 %, Default 0)
 - Noise (Default 0, -50..+50, fein um 0): links Pink, rechts White,
-  durchläuft Filter und Amp-ADSR
-- Tuning (Default 0, -2..+2 Oktaven = -24..+24 Halbtöne)
+  durchlÃ¤uft Filter und Amp-ADSR
+- Tuning (Default 0, -2..+2 Oktaven = -24..+24 HalbtÃ¶ne)
 - Fine Tuning (Default 0, -100..+100 Cent)
-- Latch (Default aus): hält gespielte Noten; Kill löscht den Latch-Speicher;
-  "Kill Latch" ist als Automation-Parameter verfügbar (steigende Flanke)
+- Latch (Default aus): hÃ¤lt gespielte Noten; Kill lÃ¶scht den Latch-Speicher;
+  "Kill Latch" ist als Automation-Parameter verfÃ¼gbar (steigende Flanke)
 - Modmatrix: 4 Ã— Source (None/Mod Wheel/Velocity/Aftertouch/LFO/
   Amp Env/Filter Env/Random1), Destination
   (None/Harmonics/Timbre/Morph/Cutoff/Resonance/Pan/Pitch/Amp/Trigger/Noise/Fine),
   Amount âˆ’100â€¦+100 %, Mittelstellung bei 0 markiert
-- Trigger: löst bei steigender Modulationsflanke einen Oszillator-Retrigger aus
+- Trigger: lÃ¶st bei steigender Modulationsflanke einen Oszillator-Retrigger aus
 - Scope: Pre/Post-Filter als PRE/POST-Toggle (Default Pre), aktiver Teil grÃ¼n;
   Klick irgendwo ins Scope toggelt
 - Voices 1-12 (Default 12), Steal Mode: Current oder Retrigger (Default Retrigger)
