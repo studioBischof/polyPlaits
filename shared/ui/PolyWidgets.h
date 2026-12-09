@@ -1322,7 +1322,8 @@ public:
             juce::GlyphArrangement::getStringWidth(font, info.description));
 
         width = pad * 2 + namePixels + descPixels
-                + juce::roundToInt(8.0f * uiScale);
+                + juce::roundToInt(8.0f * uiScale)
+                + juce::roundToInt(16.0f * uiScale);   // space for the tick
         height = juce::roundToInt(34.0f * uiScale);
     }
 
@@ -1334,23 +1335,22 @@ public:
         const int pad = juce::roundToInt(12.0f * uiScale);
         const int namePixels = juce::roundToInt(nameWidth * uiScale);
         const bool ticked = (bool) getProperties()["ticked"];
-        const int nameOffset = ticked ? juce::roundToInt(16.0f * uiScale) : 0;
+
+        // Reserve the tick column for every row so all texts align.
+        const int nameOffset = juce::roundToInt(16.0f * uiScale);
 
         if (ticked)
         {
-            const float s = uiScale;
-            const float x = 11.0f * s;
-            const float cy = (float) getHeight() * 0.5f;
+            // Same tick shape and colour as the standard combo popups.
+            const auto tick = squareLookAndFeel().getTickShape(1.0f);
+            auto tickArea = juce::Rectangle<float>(
+                8.0f * uiScale,
+                (float) getHeight() * 0.5f - 7.0f * uiScale,
+                15.0f * uiScale,
+                14.0f * uiScale);
 
-            juce::Path tick;
-            tick.startNewSubPath(x, cy);
-            tick.lineTo(x + 4.5f * s, cy + 4.5f * s);
-            tick.lineTo(x + 12.0f * s, cy - 5.0f * s);
-
-            g.setColour(accent);
-            g.strokePath(tick, juce::PathStrokeType(
-                                    1.8f * s, juce::PathStrokeType::curved,
-                                    juce::PathStrokeType::rounded));
+            g.setColour(text);
+            g.fillPath(tick, tick.getTransformToScaleToFit(tickArea, true));
         }
 
         g.setColour(text);
