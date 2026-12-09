@@ -429,11 +429,13 @@ public:
                 ? slider.findColour(juce::Slider::trackColourId)
                 : (activeTheme == 1 ? juce::Colour(0xffb3b3b3)
                                     : juce::Colour(0xffc8c8c8));
+        // Inverse theme: the thumb sits slightly above the background instead
+        // of being a hard black block.
         const auto thumbColour =
             activeTheme == 0
                 ? slider.findColour(juce::Slider::thumbColourId)
                 : (activeTheme == 1 ? juce::Colour(0xffffffff)
-                                    : juce::Colour(0xff000000));
+                                    : juce::Colour(0xff303030));
 
         bool showMarker = false;
         float markerPos = 0.0f;
