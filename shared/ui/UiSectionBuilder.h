@@ -134,8 +134,10 @@ public:
             const bool gridded = node.type == "knobRow" || node.type == "vSliderRow"
                                  || node.type == "knobGrid" || node.type == "componentRow";
 
-            // Knob rows: equal columns, but the circles of the outer knobs sit
-            // on the row edges and their captions align to the circle side.
+            // Knob rows: equal columns, so the row is symmetric around the
+            // section centre. Each circle sits in the middle of its column and
+            // the caption is centred underneath it; a column only grows as far
+            // as its caption needs.
             if (node.type == "knobRow" && comps.size() > 1)
             {
                 constexpr int innerGap = 6;
@@ -145,28 +147,23 @@ public:
                 for (int i = 0; i < count; ++i)
                 {
                     auto* knob = dynamic_cast<MacroSixKnob*>(comps[(size_t) i]);
+                    const int centre = x + i * (itemWidth + innerGap) + itemWidth / 2;
+                    int compWidth = itemWidth;
 
                     if (knob != nullptr)
                     {
-                        if (i == 0)
-                        {
-                            knob->setRotaryAlign(MacroSixKnob::RotaryAlign::Left);
-                            knob->setCaptionJustification(juce::Justification::centredLeft);
-                        }
-                        else if (i == count - 1)
-                        {
-                            knob->setRotaryAlign(MacroSixKnob::RotaryAlign::Right);
-                            knob->setCaptionJustification(juce::Justification::centredRight);
-                        }
-                        else
-                        {
-                            knob->setRotaryAlign(MacroSixKnob::RotaryAlign::Centre);
-                            knob->setCaptionJustification(juce::Justification::centred);
-                        }
+                        knob->setRotaryAlign(MacroSixKnob::RotaryAlign::Centre);
+                        knob->setCaptionJustification(juce::Justification::centred);
+                        compWidth = juce::jmax(itemWidth,
+                                               knob->getCaptionPreferredWidth() + 2);
                     }
 
-                    comps[(size_t) i]->setBounds(x + i * (itemWidth + innerGap), y,
-                                                 itemWidth, node.height);
+                    // A caption that would leave the content area moves inward.
+                    compWidth = juce::jmin(compWidth, width);
+                    const int left = juce::jlimit(x, x + width - compWidth,
+                                                  centre - compWidth / 2);
+
+                    comps[(size_t) i]->setBounds(left, y, compWidth, node.height);
                 }
 
                 y += node.height;
@@ -209,6 +206,17 @@ public:
         nodeComponents.clear();
         controlsByParameter.clear();
         frameComponent.reset();
+    }
+
+    // Re-resolves every text node that reads from a dynamic source, e.g. the
+    // model descriptions of the macro oscillator.
+    void refreshTexts()
+    {
+        if (resolveText == nullptr)
+            return;
+
+        for (auto& entry : dynamicTexts)
+            entry.setter(resolveText(entry.source));
     }
 
     const UiSectionSpec& getSpec() const noexcept { return spec; }
@@ -350,6 +358,17 @@ private:
             if (node.componentId.isNotEmpty())
                 registry[node.componentId] = label.get();
 
+            if (node.textFrom.isNotEmpty())
+            {
+                auto* raw = label.get();
+                dynamicTexts.push_back({ [raw](const juce::String& value)
+                                         {
+                                             raw->setText(value,
+                                                          juce::dontSendNotification);
+                                         },
+                                         node.textFrom });
+            }
+
             add(std::move(label), {});
             return;
         }
@@ -376,6 +395,16 @@ private:
 
             if (node.componentId.isNotEmpty())
                 registry[node.componentId] = editor.get();
+
+            if (node.textFrom.isNotEmpty())
+            {
+                auto* raw = editor.get();
+                dynamicTexts.push_back({ [raw](const juce::String& value)
+                                         {
+                                             raw->setText(value, false);
+                                         },
+                                         node.textFrom });
+            }
 
             add(std::move(editor), {});
             return;
@@ -416,7 +445,7 @@ private:
         auto* root = new juce::DynamicObject();
         juce::Array<juce::var> sections;
         sections.add(uiSectionToVar(s));
-        root->setProperty("version", 1);
+        root->setProperty("version", uiSchemaVersion);
         root->setProperty("sections", sections);
         return juce::JSON::toString(juce::var(root), true);
     }
@@ -428,6 +457,14 @@ private:
     std::vector<std::unique_ptr<juce::Component>> controls;
     std::vector<std::vector<juce::Component*>> nodeComponents;
     std::map<juce::String, juce::Component*> registry;
+
+    struct DynamicText
+    {
+        std::function<void(const juce::String&)> setter;
+        juce::String source;
+    };
+
+    std::vector<DynamicText> dynamicTexts;
     std::map<juce::String, std::function<void(juce::Rectangle<int>,
                                               const UiNodeSpec&)>> customLayouts;
     std::map<juce::String, juce::Component*> controlsByParameter;

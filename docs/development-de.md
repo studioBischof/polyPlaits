@@ -201,6 +201,86 @@ Presets liegen als XML-Dateien in:
   (Default 0)
 
 
+## UI-Layout (JSON)
+
+Jede Sektion des Interfaces wird aus einer JSON-Datei aufgebaut:
+
+```
+%USERPROFILE%\Documents\polyBraids\ui\*.json
+```
+
+Eine Datei pro Sektion: `voices`, `filter`, `filterEnv`, `ampEnv`, `lfo`,
+`voiceHold`, `amp`, `macroOsc`, `modMatrix`, `scope`. Dazu kommt
+`settings.json` mit den Texten des Optionen-Dialogs.
+
+Verhalten:
+
+- Fehlt eine Datei, wird sie beim Start aus der eingebauten Default-Spec
+  geschrieben.
+- Dateien mit aelterer `version` (aktuell 4) werden ueberschrieben.
+- **Reload UI** im Optionen-Dialog liest die Dateien neu, ohne Neustart.
+- Theme und Zahlenmodus gehoeren zum Plugin-State, nicht in die Sektionen.
+- Keine Style-Overrides: Schriftgroessen, Farben und Reglergroessen sind fest
+  im Code (11 px fett fuer Titel, 13 px fuer Beschreibungen; Regler 47 px,
+  Mod-Matrix 24 px).
+
+### Sektion
+
+```json
+{
+  "id": "filterMods",
+  "title": "FILTER MODS",
+  "column": 2,
+  "height": 334,
+  "spaceAfterSectionTitle": 80,
+  "children": []
+}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `id` | Sektions-ID, muss zum Code passen |
+| `title` | Titel im Rahmen (GROSSBUCHSTABEN) |
+| `height` | Hoehe des Rahmens |
+| `spaceAfterSectionTitle` | Abstand zwischen Titel und erstem Element |
+| `children` | Liste der Knoten |
+
+### Knoten
+
+| `type` | Felder | Bedeutung |
+|---|---|---|
+| `slider` | `parameter`, `text`, `showCaption`, `height` | horizontaler Regler |
+| `knob` | `parameter`, `text` | einzelner Drehregler |
+| `knobRow` | `parameters`, `labels`, `height` | Reihe gleich breiter Regler |
+| `knobGrid` | `parameters`, `labels` | 2-spaltiges Raster |
+| `vSliderRow` | `parameters`, `labels` | vertikale Regler |
+| `toggle` | `parameter`, `text` | Umschalter |
+| `choice` | `parameter`, `text`, `showCaption` | Dropdown |
+| `title` | `text`, `textFrom`, `componentId` | Titelzeile (11 px fett) |
+| `description` | `text`, `textFrom` | Beschreibung (13 px) |
+| `component` | `componentId` | im Code erzeugtes Widget |
+| `componentRow` | `componentId` | wie `component`, in einer Reihe |
+| `custom` | `componentId` | kompletter Layout-Hook |
+
+Gemeinsame Felder: `height` (Hoehe des Knotens) und `spaceBefore` (Abstand zum
+Vorgaenger).
+
+`textFrom` bindet einen Text an eine dynamische Quelle; der Editor loest sie
+ueber `resolveText` auf:
+
+- `model.description`
+- `model.harmonics`, `model.timbre`, `model.color`, `model.morph`
+
+Beim Modellwechsel ruft der Editor `refreshTexts()` der Sektion auf.
+
+`custom`-Hooks:
+
+| Hook | Bedeutung |
+|---|---|
+| `modelRow` | Modelldropdown und Pfeile (Macro OSC) |
+| `modMatrix` | Tabelle mit vier Zeilen; Spaltenkoepfe aus `labels` |
+| `scope` | Zeichenflaeche |
+
 ## Gemeinsames Theme
 
 Farbpalette, Theme-Zustand, `MacroSixSlider`, `SquareLookAndFeel` und

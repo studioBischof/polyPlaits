@@ -11,7 +11,7 @@ namespace polyui
 {
 
 // Bumped whenever the section schema changes in a breaking way.
-inline constexpr int uiSchemaVersion = 2;
+inline constexpr int uiSchemaVersion = 4;
 
 // Vocabulary
 //   section -> "title"    : the heading inside the section frame
@@ -152,12 +152,12 @@ inline UiSectionSpec defaultFilterEnvSection()
     return s;
 }
 
-inline UiSectionSpec defaultAmpEnvSection()
+inline UiSectionSpec defaultAmpEnvSection(int height = 302)
 {
     UiSectionSpec s;
     s.id = "ampEnv";
     s.title = "AMP ENVELOPE";
-    s.height = 302;
+    s.height = height > 0 ? height : 302;
     s.spaceAfterSectionTitle = 30;
 
     {
@@ -202,12 +202,12 @@ inline UiSectionSpec defaultVoiceHoldSection()
     return s;
 }
 
-inline UiSectionSpec defaultAmpSection()
+inline UiSectionSpec defaultAmpSection(int height = 238)
 {
     UiSectionSpec s;
     s.id = "amp";
     s.title = "AMP";
-    s.height = 238;
+    s.height = height > 0 ? height : 238;
     s.spaceAfterSectionTitle = 56;
 
     UiNodeSpec n;
@@ -259,18 +259,19 @@ inline UiSectionSpec defaultMacroOscSection(int height = 376)
     return s;
 }
 
-inline UiSectionSpec defaultModMatrixSection()
+inline UiSectionSpec defaultModMatrixSection(int height = 282)
 {
     UiSectionSpec s;
     s.id = "modMatrix";
     s.title = "MOD MATRIX";
-    s.height = 282;
+    s.height = height > 0 ? height : 282;
     s.spaceAfterSectionTitle = 0;
 
     UiNodeSpec n;
     n.type = "custom";
     n.componentId = "modMatrix";
     n.height = 282;
+    n.labels = { "SOURCE", "DEST", "AMOUNT" };
     s.children.push_back(n);
     return s;
 }
@@ -286,19 +287,19 @@ inline UiSectionSpec defaultScopeSection(int height = 226)
     UiNodeSpec n;
     n.type = "custom";
     n.componentId = "scope";
-    n.height = 226;
+    n.height = height;
     s.children.push_back(n);
     return s;
 }
 
 
 
-inline UiSectionSpec defaultFilterModsSection()
+inline UiSectionSpec defaultFilterModsSection(int height = 334)
 {
     UiSectionSpec s;
     s.id = "filterMods";
     s.title = "FILTER MODS";
-    s.height = 334;
+    s.height = height > 0 ? height : 334;
     s.spaceAfterSectionTitle = 80;
 
     {
@@ -335,15 +336,16 @@ inline UiSectionSpec defaultMacroOscSection(int height = 376, bool threeParamete
     auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
 
     { UiNodeSpec n; n.type = "custom"; n.componentId = "modelRow"; n.height = 28; n.spaceBefore = 0; add(n); }
-    { UiNodeSpec n; n.type = "component"; n.componentId = "modelDescription"; n.height = 34; n.spaceBefore = 4; add(n); }
+    { UiNodeSpec n; n.type = "description"; n.textFrom = "model.description";
+      n.height = 34; n.spaceBefore = 4; add(n); }
 
     auto parameterGroup = [&](const juce::String& title, const juce::String& titleId,
-                              const juce::String& descriptionId,
+                              const juce::String& textSource,
                               const juce::String& parameter, int sliderHeight)
     {
         { UiNodeSpec n; n.type = "title"; n.text = title; n.componentId = titleId;
           n.height = 12; n.spaceBefore = 8; add(n); }
-        { UiNodeSpec n; n.type = "component"; n.componentId = descriptionId;
+        { UiNodeSpec n; n.type = "description"; n.textFrom = textSource;
           n.height = 16; n.spaceBefore = 2; add(n); }
         { UiNodeSpec n; n.type = "slider"; n.parameter = parameter; n.text = title;
           n.height = sliderHeight; n.spaceBefore = 4; n.showCaption = false; add(n); }
@@ -351,14 +353,14 @@ inline UiSectionSpec defaultMacroOscSection(int height = 376, bool threeParamete
 
     if (threeParameters)
     {
-        parameterGroup("HARMONICS", "harmonicsTitle", "harmonicsDescription", "harmonics", 24);
-        parameterGroup("TIMBRE", "timbreTitle", "timbreDescription", "timbre", 24);
-        parameterGroup("MORPH", "morphTitle", "morphDescription", "morph", 24);
+        parameterGroup("HARMONICS", "harmonicsTitle", "model.harmonics", "harmonics", 24);
+        parameterGroup("TIMBRE", "timbreTitle", "model.timbre", "timbre", 24);
+        parameterGroup("MORPH", "morphTitle", "model.morph", "morph", 24);
     }
     else
     {
-        parameterGroup("TIMBRE", "timbreTitle", "timbreDescription", "timbre", 28);
-        parameterGroup("COLOR", "colorTitle", "colorDescription", "color", 28);
+        parameterGroup("TIMBRE", "timbreTitle", "model.timbre", "timbre", 28);
+        parameterGroup("COLOR", "colorTitle", "model.color", "color", 28);
     }
 
     { UiNodeSpec n; n.type = "slider"; n.parameter = "noise"; n.text = "Noise";
@@ -394,6 +396,8 @@ inline juce::var uiSectionToVar(const UiSectionSpec& s)
             node->setProperty("parameter", n.parameter);
         if (n.text.isNotEmpty())
             node->setProperty("text", n.text);
+        if (n.textFrom.isNotEmpty())
+            node->setProperty("textFrom", n.textFrom);
         if (n.componentId.isNotEmpty())
             node->setProperty("componentId", n.componentId);
         if (n.showCaption)

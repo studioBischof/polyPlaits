@@ -104,6 +104,7 @@ public:
                                            ? juce::Justification::centred
                                            : juce::Justification::centredLeft);
         styleCaptionLabel(label);
+        label.setInterceptsMouseClicks(false, false);
         addAndMakeVisible(label);
 
         valueLabel.setJustificationType(juce::Justification::centred);
@@ -301,6 +302,13 @@ public:
             position == juce::Slider::TextBoxBelow ? 16 : 18);
     }
 
+    // Width the caption needs to sit centred underneath the circle.
+    int getCaptionPreferredWidth() const
+    {
+        return juce::roundToInt(
+            juce::GlyphArrangement::getStringWidth(label.getFont(), titleText));
+    }
+
     // Updates the caption (used for model-dependent descriptions).
     void setTitleText(const juce::String& newTitle)
     {
@@ -434,6 +442,26 @@ public:
                 area = r.withLeft(r.getRight() - juce::jmax(1, diameter));
 
             slider.setBounds(area.reduced(2, 0));
+
+            // The caption belongs to its circle. At the row edges it starts at
+            // the circle and grows inward, so it never leaves the content area.
+            if (showLabel)
+            {
+                if (rotaryAlign == RotaryAlign::Left)
+                {
+                    labelArea.setLeft(area.getX());
+                    label.setJustificationType(juce::Justification::centredLeft);
+                }
+                else if (rotaryAlign == RotaryAlign::Right)
+                {
+                    labelArea.setRight(area.getRight());
+                    label.setJustificationType(juce::Justification::centredRight);
+                }
+                else
+                {
+                    label.setJustificationType(captionJustification);
+                }
+            }
         }
         else
         {
@@ -946,26 +974,100 @@ public:
     }
 };
 
+// Labels of the GUI options panel. They live in ui/settings.json so the
+// wording can be changed without a rebuild.
+struct GuiSettingsTexts
+{
+    juce::String title       { "GUI OPTIONS" };
+    juce::String theme       { "THEME" };
+    juce::String valueLabels { "VALUE LABELS" };
+    juce::String hint        { "Values also appear while holding Shift or the right mouse button." };
+    juce::String atari       { "Atari" };
+    juce::String inverse     { "Inverse" };
+    juce::String dark        { "Dark" };
+    juce::String hidden      { "Hidden" };
+    juce::String dragging    { "While Dragging" };
+    juce::String reload      { "Reload UI" };
+    juce::String close       { "Close" };
+};
+
+inline juce::String guiSettingsTextsToJson(const GuiSettingsTexts& t)
+{
+    auto* root = new juce::DynamicObject();
+    root->setProperty("version", 1);
+    root->setProperty("title", t.title);
+    root->setProperty("theme", t.theme);
+    root->setProperty("valueLabels", t.valueLabels);
+    root->setProperty("hint", t.hint);
+    root->setProperty("atari", t.atari);
+    root->setProperty("inverse", t.inverse);
+    root->setProperty("dark", t.dark);
+    root->setProperty("hidden", t.hidden);
+    root->setProperty("dragging", t.dragging);
+    root->setProperty("reload", t.reload);
+    root->setProperty("close", t.close);
+    return juce::JSON::toString(juce::var(root), true);
+}
+
+inline GuiSettingsTexts loadGuiSettingsTexts(const juce::File& file,
+                                             const GuiSettingsTexts& fallback = {})
+{
+    auto texts = fallback;
+
+    if (! file.existsAsFile())
+    {
+        file.getParentDirectory().createDirectory();
+        file.replaceWithText(guiSettingsTextsToJson(texts));
+        return texts;
+    }
+
+    const auto parsed = juce::JSON::parse(file);
+
+    if (auto* obj = parsed.getDynamicObject())
+    {
+        auto take = [obj](const char* key, juce::String& target)
+        {
+            const auto value = obj->getProperty(key).toString();
+
+            if (value.isNotEmpty())
+                target = value;
+        };
+
+        take("title", texts.title);
+        take("theme", texts.theme);
+        take("valueLabels", texts.valueLabels);
+        take("hint", texts.hint);
+        take("atari", texts.atari);
+        take("inverse", texts.inverse);
+        take("dark", texts.dark);
+        take("hidden", texts.hidden);
+        take("dragging", texts.dragging);
+        take("reload", texts.reload);
+        take("close", texts.close);
+    }
+
+    return texts;
+}
+
 class GuiSettingsOverlay : public juce::Component
 {
 public:
-    GuiSettingsOverlay()
+    explicit GuiSettingsOverlay(const GuiSettingsTexts& textsIn = {})
+        : texts(textsIn)
     {
-        title.setText("GUI OPTIONS", juce::dontSendNotification);
+        title.setText(texts.title, juce::dontSendNotification);
         styleCaptionLabel(title);
         addAndMakeVisible(title);
 
-        themeCaption.setText("THEME", juce::dontSendNotification);
+        themeCaption.setText(texts.theme, juce::dontSendNotification);
         styleCaptionLabel(themeCaption);
         addAndMakeVisible(themeCaption);
 
-        numbersCaption.setText("VALUE LABELS", juce::dontSendNotification);
+        numbersCaption.setText(texts.valueLabels, juce::dontSendNotification);
         styleCaptionLabel(numbersCaption);
         addAndMakeVisible(numbersCaption);
 
-        hintLabel.setText(
-            "Values also appear while holding Shift or the right mouse button.",
-            juce::dontSendNotification);
+        hintLabel.setText(texts.hint, juce::dontSendNotification);
         hintLabel.setFont(juce::Font(juce::FontOptions(13.0f)));
         hintLabel.setColour(juce::Label::textColourId, dimText);
         hintLabel.setJustificationType(juce::Justification::centredLeft);
@@ -985,12 +1087,14 @@ public:
 
         // Order: light theme first (default), then inverse, then the
         // coloured dark theme.
-        setup(atariButton, "Atari");
-        setup(inverseButton, "Inverse");
-        setup(darkButton, "Dark");
-        setup(hideButton, "Hidden");
-        setup(dragButton, "While Dragging");
-        setup(closeButton, "Close");
+        setup(atariButton, texts.atari);
+        setup(inverseButton, texts.inverse);
+        setup(darkButton, texts.dark);
+        setup(hideButton, texts.hidden);
+        setup(dragButton, texts.dragging);
+        setup(closeButton, texts.close);
+
+        reloadButton.setButtonText(texts.reload);
 
         reloadButton.setTooltip("Reload the layout from the JSON file");
         reloadButton.setClickingTogglesState(false);
@@ -1154,6 +1258,7 @@ private:
     juce::TextButton hideButton;
     juce::TextButton dragButton;
     juce::TextButton closeButton;
+    GuiSettingsTexts texts;
     MacroSixPushButton reloadButton { "Reload UI" };
     juce::Label versionLabel;
     juce::Label hintLabel;

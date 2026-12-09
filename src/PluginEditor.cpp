@@ -79,13 +79,13 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     setLookAndFeel(&squareLookAndFeel());
     setResizable(true, true);
     setResizeLimits(1040, 620, 3840, 2400);
-    setSize(1180, 700);
+    setSize(1180, 720);
 
     numbersMode = juce::jlimit(
         0, 1, (int)processor.apvts.state.getProperty("numbersMode", 1));
 
     addAndMakeVisible(content);
-    content.setBounds(0, 0, 1180, 700);
+    content.setBounds(0, 0, 1180, 720);
 
     // Section frames sit behind the controls and define the TOS-style grid.
     for (auto* frame : { &voiceHoldFrame, &ampFrame })
@@ -254,7 +254,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
                             defaultFilterEnvSection());
 
     ampEnvSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
-    ampEnvSection->build(uiSectionFile("ampEnv.json"), "ampEnv", defaultAmpEnvSection());
+    ampEnvSection->build(uiSectionFile("ampEnv.json"), "ampEnv", defaultAmpEnvSection(322));
 
     voiceHoldSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     voiceHoldSection->registerComponent("latchButton", &latchButton);
@@ -263,7 +263,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
                             defaultVoiceHoldSection());
 
     ampSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
-    ampSection->build(uiSectionFile("amp.json"), "amp", defaultAmpSection());
+    ampSection->build(uiSectionFile("amp.json"), "amp", defaultAmpSection(258));
 
     lfoSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     lfoSection->registerComponent("lfoModeButton", &lfoModeButton);
@@ -271,18 +271,19 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     lfoSection->build(uiSectionFile("lfo.json"), "lfo", defaultLfoSection());
 
     macroOscSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
-    macroOscSection->registerComponent("modelDescription", &modelDescription);
+    // The model texts come from the JSON (textFrom) and are resolved here.
+    macroOscSection->resolveText = [this](const juce::String& source)
+    {
+        return modelTextFor(source);
+    };
     macroOscSection->registerComponent("harmonicsTitle", &harmonicsTitle);
-    macroOscSection->registerComponent("harmonicsDescription", &harmonicsDescription);
     macroOscSection->registerComponent("timbreTitle", &timbreTitle);
-    macroOscSection->registerComponent("timbreDescription", &timbreDescription);
     macroOscSection->registerComponent("morphTitle", &morphTitle);
-    macroOscSection->registerComponent("morphDescription", &morphDescription);
     macroOscSection->registerCustomLayout("modelRow",
                                           [this](juce::Rectangle<int> r, const UiNodeSpec&)
                                           { layoutModelRow(r); });
     macroOscSection->build(uiSectionFile("macroOsc.json"), "macroOsc",
-                           defaultMacroOscSection(420, true));
+                           defaultMacroOscSection(436, true));
 
     // Keep the value-in-title behaviour for the parameter captions.
     if (auto* knob = dynamic_cast<MacroSixKnob*>(
@@ -320,7 +321,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
                                                   const UiNodeSpec& node)
                                            { layoutModMatrixSection(r, node); });
     modMatrixSection->build(uiSectionFile("modMatrix.json"), "modMatrix",
-                            defaultModMatrixSection());
+                            defaultModMatrixSection(302));
 
     scopeSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     scopeSection->registerCustomLayout("scope",
@@ -332,11 +333,11 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
                                                                 r.getWidth() - 16,
                                                                 r.getHeight() - 26);
                                        });
-    scopeSection->build(uiSectionFile("scope.json"), "scope", defaultScopeSection(182));
+    scopeSection->build(uiSectionFile("scope.json"), "scope", defaultScopeSection(186));
 
     filterModsSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     filterModsSection->build(uiSectionFile("filterMods.json"), "filterMods",
-                             defaultFilterModsSection());
+                             defaultFilterModsSection(354));
 
     const int initialFilterType =
         juce::jlimit(0, 5, (int)processor.apvts.getRawParameterValue("filterType")->load());
@@ -677,35 +678,6 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     for (auto& label : sectionLabels)
         label.setVisible(false);
 
-    auto setupDescription = [this](juce::TextEditor& editor)
-    {
-        editor.setMultiLine(true);
-        editor.setReadOnly(true);
-        editor.setCaretVisible(false);
-        editor.setScrollbarsShown(false);
-        editor.setPopupMenuEnabled(false);
-        editor.setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
-        editor.setColour(juce::TextEditor::textColourId, dimText);
-        editor.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
-        editor.setColour(juce::TextEditor::focusedOutlineColourId,
-                         juce::Colours::transparentBlack);
-        editor.setFont(juce::Font(juce::FontOptions(13.0f)));
-        editor.setJustification(juce::Justification::topLeft);
-        editor.setInterceptsMouseClicks(false, false);
-        content.addAndMakeVisible(editor);
-    };
-
-    setupDescription(modelDescription);
-    setupDescription(harmonicsDescription);
-    setupDescription(timbreDescription);
-    setupDescription(morphDescription);
-
-    // Harmonics/timbre/morph carry a short model-dependent description line
-    // under the heading.
-    harmonicsDescription.setFont(juce::Font(juce::FontOptions(13.0f)));
-    timbreDescription.setFont(juce::Font(juce::FontOptions(13.0f)));
-    morphDescription.setFont(juce::Font(juce::FontOptions(13.0f)));
-
     auto scopeComponent = std::make_unique<ScopeComponent>(processor);
     scopeComponent->setFramed(true);
     scope = std::move(scopeComponent);
@@ -730,7 +702,8 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
 
     applyNumbersMode();
 
-    settingsOverlay = std::make_unique<GuiSettingsOverlay>();
+    settingsOverlay = std::make_unique<GuiSettingsOverlay>(
+        loadGuiSettingsTexts(uiSectionFile("settings.json")));
     settingsOverlay->onThemeSelected = [this](int index) { setTheme(index, true); };
     settingsOverlay->onNumbersModeSelected =
         [this](int mode) { setNumbersMode(mode, true); };
@@ -1279,12 +1252,29 @@ void MacroSixEditor::updateModelText()
         juce::jlimit(0, 15, (int)processor.apvts.getRawParameterValue("shape")->load());
     const auto& info = plaitsModelInfo()[(size_t)model];
 
-    modelDescription.setText(info.description, false);
-    harmonicsDescription.setText(info.harmonics, false);
-    timbreDescription.setText(info.timbre, false);
-    morphDescription.setText(info.morph, false);
+    if (macroOscSection != nullptr)
+        macroOscSection->refreshTexts();
+
     lastModel = model;
     resized();
+}
+
+juce::String MacroSixEditor::modelTextFor(const juce::String& source) const
+{
+    const int model =
+        juce::jlimit(0, 15, (int)processor.apvts.getRawParameterValue("shape")->load());
+    const auto& info = plaitsModelInfo()[(size_t)model];
+
+    if (source == "model.description")
+        return info.description;
+    if (source == "model.harmonics")
+        return info.harmonics;
+    if (source == "model.timbre")
+        return info.timbre;
+    if (source == "model.morph")
+        return info.morph;
+
+    return {};
 }
 
 void MacroSixEditor::paint(juce::Graphics& g)
@@ -1357,12 +1347,12 @@ void MacroSixEditor::layoutModMatrixSection(juce::Rectangle<int> frame,
 
 void MacroSixEditor::resized()
 {
-    content.setBounds(0, 0, 1180, 700);
+    content.setBounds(0, 0, 1180, 720);
 
     const float scale =
-        juce::jmin((float)getWidth() / 1180.0f, (float)getHeight() / 700.0f);
+        juce::jmin((float)getWidth() / 1180.0f, (float)getHeight() / 720.0f);
     const float offsetX = ((float)getWidth() - 1180.0f * scale) * 0.5f;
-    const float offsetY = ((float)getHeight() - 700.0f * scale) * 0.5f;
+    const float offsetY = ((float)getHeight() - 720.0f * scale) * 0.5f;
 
     content.setTransform(
         juce::AffineTransform::scale(scale).translated(offsetX, offsetY));
@@ -1424,10 +1414,10 @@ void MacroSixEditor::resized()
     presetSaveAsButton.setBounds(presetSaveX + presetSaveWidth + presetGap, 10,
                                  presetSaveAsWidth, 28);
 
-    // ---- TOS grid: five columns, every frame runs down to y = 682 ----
+    // ---- TOS grid: five columns, every frame runs down to y = 702 ----
     lfoFrame.setBounds(738, 64, 224, 320);
     voiceHoldFrame.setBounds(978, 344, 184, 84);
-    ampFrame.setBounds(978, 444, 184, 238);
+    ampFrame.setBounds(978, 444, 184, 258);
 
     // ---- Column 1: oscillator (ui/macroOsc.json + ui/scope.json) ----
     if (macroOscSection != nullptr)

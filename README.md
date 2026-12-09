@@ -53,6 +53,20 @@ ladder, vintage ladder, OB-Xd 12/24 dB, HP and BP variants).
 
 Presets are stored in `Documents\polyPlaits\Presets`.
 
+## User interface
+
+The layout is data driven: every section of the interface is described by one
+JSON file in `Documents\polyPlaits\ui` (for example `filter.json` or
+`macroOsc.json`). If a file is missing it is recreated from the built-in
+defaults on the next start; a section file with an older schema version is
+rewritten automatically. **Reload UI** in the GUI options re-reads the files
+without restarting the plugin.
+
+Section files are plain layout data (order, heights, captions, parameter ids);
+the theme and the value-label mode belong to the plugin state and are not part
+of them. The schema is documented in
+[docs/development-de.md](docs/development-de.md#ui-layout-json).
+
 ## Building
 
 Requirements: Windows 10/11 x64, Visual Studio 2022 or newer (MSVC) and

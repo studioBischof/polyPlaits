@@ -36,6 +36,7 @@ private:
     void timerCallback() override;
     void setTheme(int index, bool saveToState);
     void updateModelText();
+    juce::String modelTextFor(const juce::String& source) const;
     void updateHistoryButtons();
     void applyTheme();
     void setNumbersMode(int mode, bool saveToState);
@@ -115,10 +116,6 @@ private:
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4>
         modAmountAttachment;
 
-    juce::TextEditor modelDescription;
-    juce::TextEditor harmonicsDescription;
-    juce::TextEditor timbreDescription;
-    juce::TextEditor morphDescription;
     juce::Label tuningLabel;
     juce::Label harmonicsTitle;
     juce::Label timbreTitle;
