@@ -239,12 +239,12 @@ inline UiSectionSpec defaultLfoSection()
     return s;
 }
 
-inline UiSectionSpec defaultMacroOscSection()
+inline UiSectionSpec defaultMacroOscSection(int height = 376)
 {
     UiSectionSpec s;
     s.id = "macroOsc";
     s.title = "MACRO OSC";
-    s.height = 376;
+    s.height = height;
     s.spaceAfterSectionTitle = 0;
 
     UiNodeSpec n;
@@ -272,12 +272,12 @@ inline UiSectionSpec defaultModMatrixSection()
     return s;
 }
 
-inline UiSectionSpec defaultScopeSection()
+inline UiSectionSpec defaultScopeSection(int height = 226)
 {
     UiSectionSpec s;
     s.id = "scope";
     s.title = "SCOPE";
-    s.height = 226;
+    s.height = height;
     s.spaceAfterSectionTitle = 0;
 
     UiNodeSpec n;
