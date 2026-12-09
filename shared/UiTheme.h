@@ -478,8 +478,15 @@ public:
             g.setColour(outline);
             g.drawRect(track, 1.0f);
 
+            // Centre mark behind the handle: it only shows above and below it.
+            if (showMarker)
+            {
+                g.setColour(markerColour);
+                g.fillRect(markerPos - 0.5f, 0.0f, 1.0f, (float)height);
+            }
+
             const float thumbWidth = 11.0f;
-            const float thumbHeight = juce::jmin(18.0f, (float)height - 2.0f);
+            const float thumbHeight = juce::jmin(14.0f, (float)height - 2.0f);
             juce::Rectangle<float> thumb(
                 sliderPos - thumbWidth * 0.5f,
                 (float)y + (float)height * 0.5f - thumbHeight * 0.5f,
@@ -489,13 +496,6 @@ public:
             g.fillRect(thumb);
             g.setColour(outline);
             g.drawRect(thumb, 1.0f);
-
-            // Centre mark on top of the handle so it always reads.
-            if (showMarker)
-            {
-                g.setColour(markerColour);
-                g.fillRect(markerPos - 0.5f, 0.0f, 1.0f, (float)height);
-            }
         }
         else
         {
