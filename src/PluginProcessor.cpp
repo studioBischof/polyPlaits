@@ -519,35 +519,18 @@ void MacroSixAudioProcessor::startNote(int midiNote, float velocity)
         nextVoice = (index + 1) % voiceCount;
     }
 
-    const bool wasActive = voices[index].active;
 
     if ((int)apvts.getRawParameterValue("lfoMode")->load() == 1)
     {
-        bool anotherVoiceActive = false;
-
-        for (int i = 0; i < voiceCount; ++i)
-            if (i != index && voices[i].active)
-                anotherVoiceActive = true;
-
-        if (!anotherVoiceActive && !wasActive)
-        {
-            globalLfoPhase = 0.0;
-            globalLfoFadeGain = 0.0f;
-            globalLfoDelayRemaining =
-                apvts.getRawParameterValue("lfoDelay")->load();
-        }
-
-        bool anotherKeyHeld = false;
-
-        for (int n = 0; n < 128; ++n)
-            if (n != midiNote && keyHeld[(size_t)n])
-                anotherKeyHeld = true;
-
-        if (!anotherKeyHeld)
-        {
-            globalLfoOutGain = 1.0f;
-            globalLfoFadingOut = false;
-        }
+        // Mono LFO: restart delay and fade with every new note. Waiting for
+        // all voices to fall silent would keep the shaper from working during
+        // normal playing, because release tails overlap.
+        globalLfoPhase = 0.0;
+        globalLfoFadeGain = 0.0f;
+        globalLfoDelayRemaining =
+            apvts.getRawParameterValue("lfoDelay")->load();
+        globalLfoOutGain = 1.0f;
+        globalLfoFadingOut = false;
     }
 
     scopeVoice.store(index);

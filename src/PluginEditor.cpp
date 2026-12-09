@@ -38,7 +38,8 @@ public:
         const float norm = juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 66.0f);
         const float height = bar.getHeight() * norm;
 
-        g.setColour(accent);
+        // Atari theme: use the same grey as the slider fill instead of black.
+        g.setColour(polytheme::activeTheme == 1 ? juce::Colour(0xffb3b3b3) : accent);
         g.fillRect(bar.withTop(bar.getBottom() - height));
 
         if (clipHold > 0)
@@ -605,7 +606,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     auto setupEgLabel = [this](juce::Label& label, const juce::String& labelText)
     {
         label.setText(labelText, juce::dontSendNotification);
-        label.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
+        label.setFont(juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));
         label.setColour(juce::Label::textColourId, accent);
         label.setJustificationType(juce::Justification::centredLeft);
         content.addAndMakeVisible(label);
