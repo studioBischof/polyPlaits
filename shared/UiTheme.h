@@ -478,13 +478,6 @@ public:
             g.setColour(outline);
             g.drawRect(track, 1.0f);
 
-            if (showMarker)
-            {
-                g.setColour(markerColour);
-                g.fillRect(markerPos - 0.5f, 1.0f, 1.0f,
-                           (float)height - 2.0f);
-            }
-
             const float thumbWidth = 11.0f;
             const float thumbHeight = juce::jmin(18.0f, (float)height - 2.0f);
             juce::Rectangle<float> thumb(
@@ -496,6 +489,13 @@ public:
             g.fillRect(thumb);
             g.setColour(outline);
             g.drawRect(thumb, 1.0f);
+
+            // Centre mark on top of the handle so it always reads.
+            if (showMarker)
+            {
+                g.setColour(markerColour);
+                g.fillRect(markerPos - 0.5f, 0.0f, 1.0f, (float)height);
+            }
         }
         else
         {
