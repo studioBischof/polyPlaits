@@ -1415,11 +1415,12 @@ void MacroSixEditor::resized()
         columns[3][0]->setBounds(990, 108, 78, 64);     // voices
         columns[3][3]->setBounds(1074, 108, 78, 64);    // pan spread
 
-        stealModeCaption.setBounds(990, 194, 160, 12);
-        columns[3][2]->setBounds(990, 206, 160, 28);    // steal mode
+        // Caption box 18 px tall so the gap matches COMPENSATION in the filter.
+        stealModeCaption.setBounds(990, 190, 160, 18);
+        columns[3][2]->setBounds(990, 208, 160, 28);    // steal mode
 
-        voicePhaseCaption.setBounds(990, 250, 160, 12);
-        columns[3][1]->setBounds(990, 262, 160, 28);    // voice phase
+        voicePhaseCaption.setBounds(990, 242, 160, 18);
+        columns[3][1]->setBounds(990, 260, 160, 28);    // voice phase
     }
 
     latchButton.setBounds(990, 376, 76, 28);
