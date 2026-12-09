@@ -315,11 +315,13 @@ public:
                       int buttonX, int buttonY, int buttonW, int buttonH,
                       juce::ComboBox& box) override
     {
+        // Integer bounds so the border is as crisp and as wide as the
+        // toggle backgrounds next to it.
         const auto full = juce::Rectangle<int>(0, 0, width, height);
         g.setColour(box.findColour(juce::ComboBox::backgroundColourId));
         g.fillRect(full);
         g.setColour(box.findColour(juce::ComboBox::outlineColourId));
-        g.drawRect(full.reduced(1), 1);
+        g.drawRect(full, 1);
 
         const float cx = (float)buttonX + (float)buttonW * 0.5f;
         const float cy = (float)buttonY + (float)buttonH * 0.5f;
