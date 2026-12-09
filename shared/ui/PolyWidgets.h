@@ -21,7 +21,7 @@ enum class MacroSixKnobStyle
 
 inline void styleCaptionLabel(juce::Label& label)
 {
-    label.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
+    label.setFont(juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));
     label.setColour(juce::Label::textColourId, accent);
     label.getProperties().set("polyCaption", true);
 }
@@ -62,14 +62,14 @@ public:
         if (title.isEmpty())
             return;
 
-        const juce::Font titleFont(juce::FontOptions(10.0f, juce::Font::bold));
+        const juce::Font titleFont(juce::FontOptions(11.0f, juce::Font::bold));
         g.setFont(titleFont);
         g.setColour(accent);
 
         constexpr int titleInset = 10;
-        constexpr int titleTop = 7;
+        constexpr int titleTop = 6;
 
-        g.drawText(title, titleInset, titleTop, getWidth() - titleInset * 2, 12,
+        g.drawText(title, titleInset, titleTop, getWidth() - titleInset * 2, 13,
                    juce::Justification::centredLeft, false);
 
         const float textWidth =
@@ -97,8 +97,8 @@ public:
                  MacroSixKnobStyle style = MacroSixKnobStyle::Horizontal)
         : style(style)
     {
-        titleText = labelText;
-        label.setText(labelText, juce::dontSendNotification);
+        titleText = labelText.toUpperCase();
+        label.setText(titleText, juce::dontSendNotification);
         label.setJustificationType(style == MacroSixKnobStyle::Vertical
                                        || style == MacroSixKnobStyle::Rotary
                                            ? juce::Justification::centred
@@ -544,7 +544,7 @@ public:
     MacroSixChoice(juce::AudioProcessorValueTreeState& state, const juce::String& paramID,
                    const juce::String& labelText)
     {
-        label.setText(labelText, juce::dontSendNotification);
+        label.setText(labelText.toUpperCase(), juce::dontSendNotification);
         label.setJustificationType(juce::Justification::centredLeft);
         styleCaptionLabel(label);
         addAndMakeVisible(label);
@@ -1185,7 +1185,8 @@ public:
             break;
         }
 
-        label.setText(labelText, juce::dontSendNotification);
+        label.setText(juce::String(labelText).toUpperCase(),
+                      juce::dontSendNotification);
 
         attachment.reset();
         box.clear(juce::dontSendNotification);

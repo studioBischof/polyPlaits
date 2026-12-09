@@ -416,8 +416,8 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
         content.addAndMakeVisible(label);
     };
 
-    setupHistoryCaption(undoLabel, "Undo");
-    setupHistoryCaption(redoLabel, "Redo");
+    setupHistoryCaption(undoLabel, "UNDO");
+    setupHistoryCaption(redoLabel, "REDO");
 
     presetRescanButton.onClick = [this] { refreshPresetList(); };
 
