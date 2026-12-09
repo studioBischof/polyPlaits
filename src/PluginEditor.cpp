@@ -27,10 +27,11 @@ public:
     {
         auto r = getLocalBounds().toFloat();
 
-        g.setColour(panel);
-        g.fillRoundedRectangle(r, 3.0f);
+        const auto outer = getLocalBounds();
+        g.setColour(control);
+        g.fillRect(outer);
         g.setColour(outline);
-        g.drawRoundedRectangle(r.reduced(0.5f), 3.0f, 1.0f);
+        g.drawRect(outer.reduced(1), 1);
 
         auto bar = r.reduced(3.0f);
         const float db = juce::Decibels::gainToDecibels(displayLevel, -60.0f);

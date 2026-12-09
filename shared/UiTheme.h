@@ -280,8 +280,8 @@ inline Palette paletteFor(int index)
                  juce::Colour(0xff555555), juce::Colour(0xff000000),
                  juce::Colour(0xff000000) };
     case 2:
-        return { juce::Colour(0xff1d1d1d), juce::Colour(0xff151515),
-                 juce::Colour(0xff1d1d1d), juce::Colour(0xffd0d0d0),
+        return { juce::Colour(0xff2a2a2a), juce::Colour(0xff151515),
+                 juce::Colour(0xff3a3a3a), juce::Colour(0xffd0d0d0),
                  juce::Colour(0xff8a8a8a), juce::Colour(0xffc0c0c0),
                  juce::Colour(0xff909090) };
     default:
@@ -435,7 +435,7 @@ public:
             activeTheme == 0
                 ? slider.findColour(juce::Slider::thumbColourId)
                 : (activeTheme == 1 ? juce::Colour(0xffffffff)
-                                    : juce::Colour(0xff303030));
+                                    : juce::Colour(0xff454545));
 
         bool showMarker = false;
         float markerPos = 0.0f;
