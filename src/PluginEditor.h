@@ -141,6 +141,9 @@ private:
     std::unique_ptr<UiSectionBuilder> filterSection;
     std::unique_ptr<UiSectionBuilder> filterEnvSection;
     std::unique_ptr<UiSectionBuilder> ampEnvSection;
+    std::unique_ptr<UiSectionBuilder> voiceHoldSection;
+    std::unique_ptr<UiSectionBuilder> ampSection;
+    std::unique_ptr<UiSectionBuilder> lfoSection;
     juce::File voicesSectionFile() const;
     juce::File uiSectionFile(const juce::String& fileName) const;
     void installFactoryPresets();

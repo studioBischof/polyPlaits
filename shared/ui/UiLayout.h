@@ -180,6 +180,114 @@ inline UiSectionSpec defaultAmpEnvSection()
     return s;
 }
 
+
+
+inline UiSectionSpec defaultVoiceHoldSection()
+{
+    UiSectionSpec s;
+    s.id = "voiceHold";
+    s.title = "VOICE HOLD";
+    s.height = 84;
+    s.spaceAfterSectionTitle = 32;
+
+    UiNodeSpec n;
+    n.type = "componentRow";
+    n.parameters = { "latchButton", "killButton" };
+    n.height = 28;
+    n.spaceBefore = 0;
+    s.children.push_back(n);
+    return s;
+}
+
+inline UiSectionSpec defaultAmpSection()
+{
+    UiSectionSpec s;
+    s.id = "amp";
+    s.title = "AMP";
+    s.height = 238;
+    s.spaceAfterSectionTitle = 56;
+
+    UiNodeSpec n;
+    n.type = "knobRow";
+    n.parameters = { "velocityToAmp", "lfoToAmp" };
+    n.labels = { "Vel > Amp", "LFO > Amp" };
+    n.height = 64;
+    n.spaceBefore = 0;
+    s.children.push_back(n);
+    return s;
+}
+
+inline UiSectionSpec defaultLfoSection()
+{
+    UiSectionSpec s;
+    s.id = "lfo";
+    s.title = "LFO CONFIG";
+    s.height = 320;
+    s.spaceAfterSectionTitle = 22;
+
+    auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
+
+    { UiNodeSpec n; n.type = "choice"; n.parameter = "lfoShape"; n.text = "Shape";
+      n.showCaption = true; n.height = 46; n.spaceBefore = 0; add(n); }
+    { UiNodeSpec n; n.type = "componentRow"; n.parameters = { "lfoModeButton", "lfoSyncButton" };
+      n.height = 28; n.spaceBefore = 4; add(n); }
+    { UiNodeSpec n; n.type = "knobRow"; n.parameters = { "lfoRate", "lfoDelay" };
+      n.labels = { "LFO Rate", "LFO Delay" }; n.height = 64; n.spaceBefore = 32; add(n); }
+    { UiNodeSpec n; n.type = "knobRow"; n.parameters = { "lfoFade", "lfoFadeOut" };
+      n.labels = { "LFO Fade In", "LFO Fade Out" }; n.height = 64; n.spaceBefore = 32; add(n); }
+
+    return s;
+}
+
+inline UiSectionSpec defaultMacroOscSection()
+{
+    UiSectionSpec s;
+    s.id = "macroOsc";
+    s.title = "MACRO OSC";
+    s.height = 376;
+    s.spaceAfterSectionTitle = 0;
+
+    UiNodeSpec n;
+    n.type = "custom";
+    n.componentId = "macroOsc";
+    n.height = 376;
+    n.spaceBefore = 0;
+    s.children.push_back(n);
+    return s;
+}
+
+inline UiSectionSpec defaultModMatrixSection()
+{
+    UiSectionSpec s;
+    s.id = "modMatrix";
+    s.title = "MOD MATRIX";
+    s.height = 282;
+    s.spaceAfterSectionTitle = 0;
+
+    UiNodeSpec n;
+    n.type = "custom";
+    n.componentId = "modMatrix";
+    n.height = 282;
+    s.children.push_back(n);
+    return s;
+}
+
+inline UiSectionSpec defaultScopeSection()
+{
+    UiSectionSpec s;
+    s.id = "scope";
+    s.title = "SCOPE";
+    s.height = 226;
+    s.spaceAfterSectionTitle = 0;
+
+    UiNodeSpec n;
+    n.type = "custom";
+    n.componentId = "scope";
+    n.height = 226;
+    s.children.push_back(n);
+    return s;
+}
+
 inline juce::var uiSectionToVar(const UiSectionSpec& s)
 {
     auto* obj = new juce::DynamicObject();

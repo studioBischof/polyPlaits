@@ -13,8 +13,7 @@ namespace polyui
 
 // Builds one UI section (frame + children) from a UiSectionSpec.
 // The widgets come from the kit in PolyWidgets.h; the spec only describes
-// composition, spacing and texts. Both plug-ins use the same builder, so a
-// section looks and behaves identically in polyBraids and polyPlaits.
+// composition, spacing and texts. Both plug-ins use the same builder.
 class UiSectionBuilder
 {
 public:
@@ -24,19 +23,29 @@ public:
     {
     }
 
-    // Resolves dynamic texts such as "model.timbre". Return an empty string to
-    // fall back to the static "text" of the node.
+    // Resolves dynamic texts such as "model.timbre".
     std::function<juce::String(const juce::String& source)> resolveText;
 
-    // Existing member widgets (buttons, special controls) that live in the
-    // editor can take part in the layout via "component" nodes.
+    // Existing member widgets can take part in the layout ("component" nodes).
     void registerComponent(const juce::String& id, juce::Component* component)
     {
         registry[id] = component;
     }
 
-    // Loads the JSON file; when it is missing or invalid the fallback spec is
-    // used instead. Widgets are created here.
+    // Bespoke content (mod matrix, model row, scope) keeps its layout in the
+    // editor; the JSON still provides frame, title and height.
+    void registerCustomLayout(const juce::String& id,
+                              std::function<void(juce::Rectangle<int>)> layoutFn)
+    {
+        customLayouts[id] = std::move(layoutFn);
+    }
+
+    juce::Component* getControlForParameter(const juce::String& parameterId) const
+    {
+        const auto found = controlsByParameter.find(parameterId);
+        return found != controlsByParameter.end() ? found->second : nullptr;
+    }
+
     bool build(const juce::File& jsonFile, const juce::String& sectionId,
                const UiSectionSpec& fallbackSpec)
     {
@@ -49,13 +58,7 @@ public:
         spec = ok ? parsed : fallbackSpec;
         parsedFromFile = ok;
 
-        if (ok)
-        {
-            // Make sure the file is usable next time as well.
-            const auto sanitized = spec;
-            spec = sanitized;
-        }
-        else if (! jsonFile.existsAsFile())
+        if (! ok && ! jsonFile.existsAsFile())
         {
             jsonFile.getParentDirectory().createDirectory();
             jsonFile.replaceWithText(uiSpecToJson(fallbackSpec));
@@ -75,7 +78,6 @@ public:
         return ok;
     }
 
-    // Positions the frame and stacks the children vertically.
     void layout(const juce::Rectangle<int>& frameBounds)
     {
         if (frameComponent == nullptr)
@@ -90,19 +92,28 @@ public:
 
         for (size_t i = 0; i < spec.children.size(); ++i)
         {
-            if (i >= nodeComponents.size())
-                break;
-
             const auto& node = spec.children[i];
-            auto& comps = nodeComponents[i];
-
             y += node.spaceBefore;
 
-            const bool horizontal = (node.type == "knobRow" || node.type == "vSliderRow"
-                                     || node.type == "knobGrid")
-                                    && comps.size() > 1;
+            if (node.type == "custom")
+            {
+                const auto found = customLayouts.find(node.componentId);
 
-            if (horizontal)
+                if (found != customLayouts.end() && found->second != nullptr)
+                    found->second({ x, y, width, node.height });
+
+                y += node.height;
+                continue;
+            }
+
+            if (i >= nodeComponents.size())
+                continue;
+
+            auto& comps = nodeComponents[i];
+            const bool gridded = node.type == "knobRow" || node.type == "vSliderRow"
+                                 || node.type == "knobGrid" || node.type == "componentRow";
+
+            if (gridded && comps.size() > 1)
             {
                 constexpr int innerGap = 6;
                 const int count = (int) comps.size();
@@ -111,18 +122,18 @@ public:
                 const int rowHeight = rows > 0 ? node.height / rows : node.height;
                 const int itemWidth = (width - innerGap * (columns - 1)) / columns;
 
-                for (int i = 0; i < count; ++i)
+                for (int c = 0; c < count; ++c)
                 {
-                    const int col = i % columns;
-                    const int row = i / columns;
-                    comps[(size_t) i]->setBounds(x + col * (itemWidth + innerGap),
+                    const int col = c % columns;
+                    const int row = c / columns;
+                    comps[(size_t) c]->setBounds(x + col * (itemWidth + innerGap),
                                                  y + row * rowHeight, itemWidth, rowHeight);
                 }
             }
             else
             {
-                for (auto* c : comps)
-                    c->setBounds(x, y, width, node.height);
+                for (auto* component : comps)
+                    component->setBounds(x, y, width, node.height);
             }
 
             y += node.height;
@@ -131,36 +142,56 @@ public:
 
     void clear()
     {
-        for (auto& c : controls)
-            parent.removeChildComponent(c.get());
+        for (auto& component : controls)
+            parent.removeChildComponent(component.get());
 
         controls.clear();
         nodeComponents.clear();
+        controlsByParameter.clear();
         frameComponent.reset();
     }
 
     const UiSectionSpec& getSpec() const noexcept { return spec; }
-    bool loadedFromFile() const noexcept { return parsedFromFile; }
+
     const std::vector<std::unique_ptr<juce::Component>>& getControls() const noexcept
     {
         return controls;
     }
+    bool loadedFromFile() const noexcept { return parsedFromFile; }
 
 private:
     void buildNode(const UiNodeSpec& node, std::vector<juce::Component*>& made)
     {
         const auto text = resolveNodeText(node);
 
-        if (node.type == "slider")
+        auto add = [&](std::unique_ptr<juce::Component> component,
+                       const juce::String& parameterId)
         {
-            if (apvts.getParameter(node.parameter) == nullptr)
-                return;
+            auto* raw = component.get();
+            parent.addAndMakeVisible(*raw);
 
-            auto knob = std::make_unique<MacroSixKnob>(apvts, node.parameter, text,
-                                                       MacroSixKnobStyle::Horizontal);
-            parent.addAndMakeVisible(*knob);
-            made.push_back(knob.get());
-            controls.push_back(std::move(knob));
+            if (parameterId.isNotEmpty())
+                controlsByParameter[parameterId] = raw;
+
+            made.push_back(raw);
+            controls.push_back(std::move(component));
+        };
+
+        if (node.type == "knobRow")
+        {
+            for (int i = 0; i < node.parameters.size(); ++i)
+            {
+                if (apvts.getParameter(node.parameters[i]) == nullptr)
+                    continue;
+
+                const auto label = i < node.labels.size() ? node.labels[i] : juce::String();
+
+                auto knob = std::make_unique<MacroSixKnob>(apvts, node.parameters[i], label,
+                                                           MacroSixKnobStyle::Rotary);
+                knob->setTextBoxWidth(42);
+                add(std::move(knob), node.parameters[i]);
+            }
+
             return;
         }
 
@@ -175,9 +206,7 @@ private:
 
                 auto knob = std::make_unique<MacroSixKnob>(apvts, node.parameters[i], label,
                                                            MacroSixKnobStyle::Vertical);
-                parent.addAndMakeVisible(*knob);
-                made.push_back(knob.get());
-                controls.push_back(std::move(knob));
+                add(std::move(knob), node.parameters[i]);
             }
 
             return;
@@ -195,41 +224,20 @@ private:
                 auto knob = std::make_unique<MacroSixKnob>(apvts, node.parameters[i], label,
                                                            MacroSixKnobStyle::Rotary);
                 knob->setTextBoxWidth(42);
-                parent.addAndMakeVisible(*knob);
-                made.push_back(knob.get());
-                controls.push_back(std::move(knob));
+                add(std::move(knob), node.parameters[i]);
             }
 
             return;
         }
 
-        if (node.type == "component")
+        if (node.type == "slider")
         {
-            const auto found = registry.find(node.componentId);
+            if (apvts.getParameter(node.parameter) == nullptr)
+                return;
 
-            if (found != registry.end() && found->second != nullptr)
-                made.push_back(found->second);
-
-            return;
-        }
-
-        if (node.type == "knobRow")
-        {
-            for (int i = 0; i < node.parameters.size(); ++i)
-            {
-                if (apvts.getParameter(node.parameters[i]) == nullptr)
-                    continue;
-
-                const auto label = i < node.labels.size() ? node.labels[i] : juce::String();
-
-                auto knob = std::make_unique<MacroSixKnob>(apvts, node.parameters[i], label,
-                                                           MacroSixKnobStyle::Rotary);
-                knob->setTextBoxWidth(42);
-                parent.addAndMakeVisible(*knob);
-                made.push_back(knob.get());
-                controls.push_back(std::move(knob));
-            }
-
+            auto knob = std::make_unique<MacroSixKnob>(apvts, node.parameter, text,
+                                                       MacroSixKnobStyle::Horizontal);
+            add(std::move(knob), node.parameter);
             return;
         }
 
@@ -241,9 +249,7 @@ private:
             auto knob = std::make_unique<MacroSixKnob>(apvts, node.parameter, text,
                                                        MacroSixKnobStyle::Rotary);
             knob->setTextBoxWidth(42);
-            parent.addAndMakeVisible(*knob);
-            made.push_back(knob.get());
-            controls.push_back(std::move(knob));
+            add(std::move(knob), node.parameter);
             return;
         }
 
@@ -254,9 +260,7 @@ private:
 
             auto toggle = std::make_unique<MacroSixToggle>(apvts, node.parameter, text);
             toggle->setLabelVisible(false);
-            parent.addAndMakeVisible(*toggle);
-            made.push_back(toggle.get());
-            controls.push_back(std::move(toggle));
+            add(std::move(toggle), node.parameter);
             return;
         }
 
@@ -267,23 +271,18 @@ private:
 
             auto choice = std::make_unique<MacroSixChoice>(apvts, node.parameter, text);
             choice->setLabelVisible(node.showCaption);
-            parent.addAndMakeVisible(*choice);
-            made.push_back(choice.get());
-            controls.push_back(std::move(choice));
+            add(std::move(choice), node.parameter);
             return;
         }
 
         if (node.type == "title" || node.type == "caption")
         {
-            // "caption" is accepted as a legacy alias.
             auto label = std::make_unique<juce::Label>();
             label->setText(text, juce::dontSendNotification);
             styleCaptionLabel(*label);
             label->setJustificationType(juce::Justification::centredLeft);
             label->setInterceptsMouseClicks(false, false);
-            parent.addAndMakeVisible(*label);
-            made.push_back(label.get());
-            controls.push_back(std::move(label));
+            add(std::move(label), {});
             return;
         }
 
@@ -306,9 +305,23 @@ private:
             editor->setJustification(juce::Justification::topLeft);
             editor->setInterceptsMouseClicks(false, false);
             editor->setText(text, false);
-            parent.addAndMakeVisible(*editor);
-            made.push_back(editor.get());
-            controls.push_back(std::move(editor));
+            add(std::move(editor), {});
+            return;
+        }
+
+        if (node.type == "component" || node.type == "componentRow")
+        {
+            const auto& ids = node.type == "component" ? juce::StringArray{ node.componentId }
+                                                       : node.parameters;
+
+            for (const auto& id : ids)
+            {
+                const auto found = registry.find(id);
+
+                if (found != registry.end() && found->second != nullptr)
+                    made.push_back(found->second);
+            }
+
             return;
         }
     }
@@ -338,11 +351,13 @@ private:
 
     juce::AudioProcessorValueTreeState& apvts;
     juce::Component& parent;
-    std::map<juce::String, juce::Component*> registry;
     UiSectionSpec spec;
     std::unique_ptr<MacroSixSectionFrame> frameComponent;
     std::vector<std::unique_ptr<juce::Component>> controls;
     std::vector<std::vector<juce::Component*>> nodeComponents;
+    std::map<juce::String, juce::Component*> registry;
+    std::map<juce::String, std::function<void(juce::Rectangle<int>)>> customLayouts;
+    std::map<juce::String, juce::Component*> controlsByParameter;
     bool parsedFromFile = false;
 };
 

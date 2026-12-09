@@ -492,7 +492,12 @@ public:
         for (int i = 0; i < count; ++i)
         {
             if (auto item = modelItemFactory(i, scale))
+            {
+                // Same behaviour as the standard combo popups: the selected
+                // entry carries a tick on the left.
+                item->getProperties().set("ticked", (i + 1) == getSelectedId());
                 menu.addCustomItem(i + 1, std::move(item));
+            }
             else
                 menu.addItem(i + 1, getItemText(i));
         }
@@ -1328,16 +1333,35 @@ public:
 
         const int pad = juce::roundToInt(12.0f * uiScale);
         const int namePixels = juce::roundToInt(nameWidth * uiScale);
+        const bool ticked = (bool) getProperties()["ticked"];
+        const int nameOffset = ticked ? juce::roundToInt(16.0f * uiScale) : 0;
+
+        if (ticked)
+        {
+            const float s = uiScale;
+            const float x = 11.0f * s;
+            const float cy = (float) getHeight() * 0.5f;
+
+            juce::Path tick;
+            tick.startNewSubPath(x, cy);
+            tick.lineTo(x + 4.5f * s, cy + 4.5f * s);
+            tick.lineTo(x + 12.0f * s, cy - 5.0f * s);
+
+            g.setColour(accent);
+            g.strokePath(tick, juce::PathStrokeType(
+                                    1.8f * s, juce::PathStrokeType::curved,
+                                    juce::PathStrokeType::rounded));
+        }
 
         g.setColour(text);
         g.setFont(juce::Font(juce::FontOptions(16.0f * uiScale, juce::Font::bold)));
-        g.drawText(info.name, pad, 0, namePixels, getHeight(),
+        g.drawText(info.name, pad + nameOffset, 0, namePixels, getHeight(),
                    juce::Justification::centredLeft);
 
         g.setColour(dimText);
         g.setFont(juce::Font(juce::FontOptions(16.0f * uiScale)));
-        g.drawFittedText(info.description, pad + namePixels, 0,
-                         getWidth() - pad * 2 - namePixels, getHeight(),
+        g.drawFittedText(info.description, pad + nameOffset + namePixels, 0,
+                         getWidth() - pad * 2 - namePixels - nameOffset, getHeight(),
                          juce::Justification::centredLeft, 1, 0.9f);
     }
 

@@ -268,6 +268,20 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     ampEnvSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     ampEnvSection->build(uiSectionFile("ampEnv.json"), "ampEnv", defaultAmpEnvSection());
 
+    voiceHoldSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
+    voiceHoldSection->registerComponent("latchButton", &latchButton);
+    voiceHoldSection->registerComponent("killButton", &killButton);
+    voiceHoldSection->build(uiSectionFile("voiceHold.json"), "voiceHold",
+                            defaultVoiceHoldSection());
+
+    ampSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
+    ampSection->build(uiSectionFile("amp.json"), "amp", defaultAmpSection());
+
+    lfoSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
+    lfoSection->registerComponent("lfoModeButton", &lfoModeButton);
+    lfoSection->registerComponent("lfoSyncButton", &lfoSyncButton);
+    lfoSection->build(uiSectionFile("lfo.json"), "lfo", defaultLfoSection());
+
     const int initialFilterType =
         juce::jlimit(0, 5, (int)processor.apvts.getRawParameterValue("filterType")->load());
     filterSubtypeControl->setFilterType(initialFilterType);
@@ -275,15 +289,13 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
 
     // Envelopes are built from ui/filterEnv.json and ui/ampEnv.json.
 
-    addKnob(3, "velocityToAmp", "Vel > Amp", MacroSixKnobStyle::Rotary, 42);
-    addKnob(3, "lfoToAmp", "LFO > Amp", MacroSixKnobStyle::Rotary, 42);
 
     // The voices section is built from ui/voices.json (falling back to the
     // built-in default), so text and spacing can change without recompiling.
     voicesSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     voicesSection->build(voicesSectionFile(), "voices", defaultVoicesSection());
 
-    addChoice(4, "lfoShape", "Shape");
+    // LFO controls come from ui/lfo.json.
     {
         auto stylePushButton = [this](juce::Button& button)
         {
@@ -302,10 +314,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
                 processor.apvts, "lfoSync", lfoSyncButton);
         columns[4].push_back(&lfoModeButton);
     }
-    addKnob(4, "lfoRate", "LFO Rate", MacroSixKnobStyle::Rotary, 42);
-    addKnob(4, "lfoDelay", "LFO Delay", MacroSixKnobStyle::Rotary, 52);
-    addKnob(4, "lfoFade", "LFO Fade In", MacroSixKnobStyle::Rotary, 52);
-    addKnob(4, "lfoFadeOut", "LFO Fade Out", MacroSixKnobStyle::Rotary, 52);
+    // (rate, delay, fade in/out are created by the LFO section builder)
 
     {
         auto divisionKnob = std::make_unique<MacroSixKnob>(
@@ -655,8 +664,10 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     lastLfoSync =
         (int)processor.apvts.getRawParameterValue("lfoSync")->load() == 1;
 
-    if (columns[4].size() > 2)
-        columns[4][2]->setVisible(!lastLfoSync);
+    if (auto* rate = lfoSection != nullptr
+                         ? lfoSection->getControlForParameter("lfoRate")
+                         : nullptr)
+        rate->setVisible(!lastLfoSync);
 
     if (lfoDivisionKnob != nullptr)
         lfoDivisionKnob->setVisible(lastLfoSync);
@@ -806,7 +817,8 @@ void MacroSixEditor::applyNumbersMode()
             knob->setValuesEnabled(showValues);
 
     for (auto* section : { voicesSection.get(), filterSection.get(),
-                           filterEnvSection.get(), ampEnvSection.get() })
+                           filterEnvSection.get(), ampEnvSection.get(),
+                           voiceHoldSection.get(), ampSection.get(), lfoSection.get() })
         if (section != nullptr)
             for (auto& control : section->getControls())
                 if (auto* knob = dynamic_cast<MacroSixKnob*>(control.get()))
@@ -1155,8 +1167,10 @@ void MacroSixEditor::timerCallback()
     {
         lastLfoSync = synced;
 
-        if (columns[4].size() > 2)
-            columns[4][2]->setVisible(!synced);
+        if (auto* rate = lfoSection != nullptr
+                             ? lfoSection->getControlForParameter("lfoRate")
+                             : nullptr)
+            rate->setVisible(!synced);
 
         if (lfoDivisionKnob != nullptr)
             lfoDivisionKnob->setVisible(synced);
@@ -1382,29 +1396,15 @@ void MacroSixEditor::resized()
     if (ampEnvSection != nullptr)
         ampEnvSection->layout({ 498, 380, 224, ampEnvSection->getSpec().height });
 
-    // ---- Column 4: LFO and mod matrix ----
-    if (columns[4].size() > 0)
-        columns[4][0]->setBounds(746, 86, 208, 46);     // shape
+    // ---- Column 4: LFO (ui/lfo.json) and mod matrix ----
+    if (lfoSection != nullptr)
+    {
+        lfoSection->layout({ 738, 64, 224, lfoSection->getSpec().height });
 
-    if (columns[4].size() > 1)
-        columns[4][1]->setBounds(746, 136, 102, 28);    // mono lfo
-
-    lfoSyncButton.setBounds(850, 136, 104, 28);
-
-    if (columns[4].size() > 2)
-        columns[4][2]->setBounds(746, 196, 104, 64);    // rate
-
-    if (columns[4].size() > 3)
-        columns[4][3]->setBounds(850, 196, 104, 64);    // delay
-
-    if (columns[4].size() > 4)
-        columns[4][4]->setBounds(746, 292, 104, 64);    // fade in
-
-    if (columns[4].size() > 5)
-        columns[4][5]->setBounds(850, 292, 104, 64);    // fade out
-
-    if (lfoDivisionKnob != nullptr)
-        lfoDivisionKnob->setBounds(746, 196, 104, 64);
+        if (auto* rate = lfoSection->getControlForParameter("lfoRate"))
+            if (lfoDivisionKnob != nullptr)
+                lfoDivisionKnob->setBounds(rate->getBounds());
+    }
 
     modSourceHeader.setBounds(750, 424, 80, 14);
     modDestHeader.setBounds(836, 424, 80, 14);
@@ -1423,12 +1423,9 @@ void MacroSixEditor::resized()
     if (voicesSection != nullptr)
         voicesSection->layout({ 978, 64, 184, voicesSection->getSpec().height });
 
-    latchButton.setBounds(990, 376, 76, 28);
-    killButton.setBounds(1074, 376, 76, 28);
+    if (voiceHoldSection != nullptr)
+        voiceHoldSection->layout({ 978, 344, 184, voiceHoldSection->getSpec().height });
 
-    if (columns[3].size() >= 2)
-    {
-        columns[3][0]->setBounds(990, 500, 78, 64);     // vel > amp
-        columns[3][1]->setBounds(1074, 500, 78, 64);    // lfo > amp
-    }
+    if (ampSection != nullptr)
+        ampSection->layout({ 978, 444, 184, ampSection->getSpec().height });
 }
