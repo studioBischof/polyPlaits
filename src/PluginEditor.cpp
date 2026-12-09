@@ -1331,17 +1331,21 @@ void MacroSixEditor::layoutModMatrixSection(juce::Rectangle<int> frame,
     modAmountHeader.setText(headerText(2, "AMOUNT"), juce::dontSendNotification);
 
     // Content spans the same 200 px as the dropdown sections (12 px inset each side).
-    modSourceHeader.setBounds(x, y + 24, 76, 14);
-    modDestHeader.setBounds(x + 82, y + 24, 76, 14);
-    modAmountHeader.setBounds(x + 126, y + 24, 62, 14);
+    // Wide dropdowns, then a short gap and the amount knob right at the inner
+    // edge of the frame.
+    modSourceHeader.setBounds(x - 6, y + 24, 78, 14);
+    modDestHeader.setBounds(x + 76, y + 24, 78, 14);
+    // Right aligned so the final T ends where the circle ends; the label box
+    // extends a few pixels past the content edge to cancel the side bearing.
+    modAmountHeader.setBounds(x + 139, y + 24, 62, 14);
 
     for (int i = 0; i < 4; ++i)
     {
         const int rowY = y + 42 + i * 64;
-        modSourceBox[(size_t) i].setBounds(x, rowY, 76, 28);
-        modDestBox[(size_t) i].setBounds(x + 82, rowY, 76, 28);
-        modAmountSlider[(size_t) i].setBounds(x + 164, rowY + 3, 24, 24);
-        modAmountValue[(size_t) i].setBounds(x + 156, rowY + 30, 40, 12);
+        modSourceBox[(size_t) i].setBounds(x, rowY, 78, 28);
+        modDestBox[(size_t) i].setBounds(x + 82, rowY, 78, 28);
+        modAmountSlider[(size_t) i].setBounds(x + 172, rowY + 3, 24, 24);
+        modAmountValue[(size_t) i].setBounds(x + 162, rowY + 30, 40, 12);
     }
 }
 

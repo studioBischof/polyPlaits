@@ -179,6 +179,7 @@ public:
 
         // From the first note on the greeting is gone for good.
         hasSound = true;
+        finishWelcome();
 
         // Plaits/Braids waveforms can cross zero several times per cycle. A low
         // threshold would pick a different wiggle almost every frame, so the
@@ -248,48 +249,85 @@ private:
     // Until the first note the scope greets with a scrolling line of text.
     void paintWelcome(juce::Graphics& g, juce::Rectangle<float> plot)
     {
-        if (hasSound)
+        if (hasSound || welcomeDone)
             return;
 
-        const auto font = juce::Font(
-            juce::FontOptions(juce::jmax(16.0f, juce::jmin(plot.getHeight() * 0.46f, 46.0f)),
-                              juce::Font::bold));
+        // The greeting waits a moment after the editor opens, so the window has
+        // settled before the word starts moving.
+        if (welcomeStartMs <= 0.0)
+            welcomeStartMs = juce::Time::getMillisecondCounterHiRes();
 
+        if (! welcomeActive)
+        {
+            welcomeActive = true;
+            startTimerHz(60);
+        }
+
+        // Draw the word once at a reference size and scale it to almost the full
+        // height of the plot, so it works for every window size.
         juce::GlyphArrangement glyphs;
-        glyphs.addLineOfText(font, "W E L C O M E", 0.0f, 0.0f);
+        glyphs.addLineOfText(juce::Font(juce::FontOptions(100.0f, juce::Font::bold)),
+                             "H E L L O", 0.0f, 0.0f);
 
         juce::Path path;
         glyphs.createPath(path);
 
-        const auto bounds = path.getBounds();
+        auto bounds = path.getBounds();
 
-        if (bounds.getWidth() <= 0.0f)
+        if (bounds.getWidth() <= 0.0f || bounds.getHeight() <= 0.0f)
             return;
 
-        float x = plot.getRight() + 20.0f - welcomeOffset;
+        path.applyTransform(
+            juce::AffineTransform::scale(plot.getHeight() * 0.84f / bounds.getHeight()));
+        bounds = path.getBounds();
 
-        // Start again once the word has left the plot on the left.
-        if (x + bounds.getWidth() < plot.getX() - 20.0f)
+        // One pass takes about 3 s, after a 3 s pause.
+        constexpr double delayMs = 3000.0;
+        constexpr double passMs = 3000.0;
+        const float cycle = bounds.getWidth() + plot.getWidth() + 40.0f;
+
+        const double elapsed = juce::Time::getMillisecondCounterHiRes()
+                               - welcomeStartMs - delayMs;
+
+        if (elapsed <= 0.0)
         {
-            welcomeOffset = 0.0f;
-            x = plot.getRight() + 20.0f;
+            repaint();
+            return;
         }
 
+        const float x = plot.getRight() + 20.0f
+                        - (float)(elapsed * (double)cycle / passMs);
+
+        // The greeting runs through only once; afterwards the scope stays empty
+        // until the first note arrives.
+        if (x + bounds.getWidth() < plot.getX() - 20.0f)
+        {
+            finishWelcome();
+            return;
+        }
+
+        // A little below the centre so the letters keep clear of PRE/POST.
         path.applyTransform(juce::AffineTransform::translation(
-            x - bounds.getX(), plot.getCentreY() - bounds.getCentreY()));
+            x - bounds.getX(), plot.getCentreY() + 6.0f - bounds.getCentreY()));
 
         juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(plot.toNearestInt());
         g.setColour(accent);
-        g.strokePath(path, juce::PathStrokeType(2.0f));
+        g.strokePath(path, juce::PathStrokeType(1.2f));
+    }
+
+    void finishWelcome()
+    {
+        if (! welcomeActive)
+            return;
+
+        welcomeActive = false;
+        welcomeDone = true;
+        startTimerHz(30);
     }
 
     void timerCallback() override
     {
-        // ~70 px/s at 30 Hz while the scope waits for the first note.
-        if (! hasSound)
-            welcomeOffset += 3.0f;
-
         pathSwitch.repaint();
         repaint();
     }
@@ -298,7 +336,9 @@ private:
     ProcessorType& processor;
     bool framed = false;
     bool hasSound = false;
-    float welcomeOffset = 120.0f;
+    bool welcomeDone = false;
+    bool welcomeActive = false;
+    double welcomeStartMs = 0.0;
 };
 
 } // namespace polyui
