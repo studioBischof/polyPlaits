@@ -127,6 +127,8 @@ public:
             g.drawText("SCOPE", 8, 5, 60, 12, juce::Justification::centredLeft);
         }
 
+        auto plot = framed ? r.reduced(6.0f, 8.0f) : r.reduced(6.0f, 22.0f);
+
         const double sampleRate = processor.getScopeSampleRate();
         const float frequency = juce::jmax(20.0f, processor.getScopeFrequency());
         const double period = sampleRate / (double)frequency;
@@ -145,7 +147,10 @@ public:
         const int count = processor.readScopeSamples(data.data(), readCount);
 
         if (count < 64)
+        {
+            paintWelcome(g, plot);
             return;
+        }
 
         window = juce::jmin(window, count - 2);
 
@@ -167,7 +172,13 @@ public:
         const float peak = juce::jmax(posPeak, negPeak);
 
         if (peak < 1.0e-6f)
+        {
+            paintWelcome(g, plot);
             return;
+        }
+
+        // From the first note on the greeting is gone for good.
+        hasSound = true;
 
         // Plaits/Braids waveforms can cross zero several times per cycle. A low
         // threshold would pick a different wiggle almost every frame, so the
@@ -202,8 +213,6 @@ public:
         if (trigger + window >= count)
             trigger = juce::jmax(0, count - window - 1);
 
-        auto plot = framed ? r.reduced(6.0f, 8.0f) : r.reduced(6.0f, 22.0f);
-
         g.setColour(outline);
         g.drawHorizontalLine((int)plot.getCentreY(), plot.getX(), plot.getRight());
 
@@ -236,8 +245,51 @@ public:
     }
 
 private:
+    // Until the first note the scope greets with a scrolling line of text.
+    void paintWelcome(juce::Graphics& g, juce::Rectangle<float> plot)
+    {
+        if (hasSound)
+            return;
+
+        const auto font = juce::Font(
+            juce::FontOptions(juce::jmax(16.0f, juce::jmin(plot.getHeight() * 0.46f, 46.0f)),
+                              juce::Font::bold));
+
+        juce::GlyphArrangement glyphs;
+        glyphs.addLineOfText(font, "W E L C O M E", 0.0f, 0.0f);
+
+        juce::Path path;
+        glyphs.createPath(path);
+
+        const auto bounds = path.getBounds();
+
+        if (bounds.getWidth() <= 0.0f)
+            return;
+
+        float x = plot.getRight() + 20.0f - welcomeOffset;
+
+        // Start again once the word has left the plot on the left.
+        if (x + bounds.getWidth() < plot.getX() - 20.0f)
+        {
+            welcomeOffset = 0.0f;
+            x = plot.getRight() + 20.0f;
+        }
+
+        path.applyTransform(juce::AffineTransform::translation(
+            x - bounds.getX(), plot.getCentreY() - bounds.getCentreY()));
+
+        juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(plot.toNearestInt());
+        g.setColour(accent);
+        g.strokePath(path, juce::PathStrokeType(2.0f));
+    }
+
     void timerCallback() override
     {
+        // ~70 px/s at 30 Hz while the scope waits for the first note.
+        if (! hasSound)
+            welcomeOffset += 3.0f;
+
         pathSwitch.repaint();
         repaint();
     }
@@ -245,6 +297,8 @@ private:
     ScopePathSwitchT<ProcessorType> pathSwitch;
     ProcessorType& processor;
     bool framed = false;
+    bool hasSound = false;
+    float welcomeOffset = 120.0f;
 };
 
 } // namespace polyui

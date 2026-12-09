@@ -653,7 +653,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     setupMiniHeader(modSourceHeader, "SOURCE");
     setupMiniHeader(modDestHeader, "DEST");
     setupMiniHeader(modAmountHeader, "AMOUNT");
-    modAmountHeader.setJustificationType(juce::Justification::centred);
+    modAmountHeader.setJustificationType(juce::Justification::centredRight);
     content.addAndMakeVisible(modSeparator);
 
     auto setupEgLabel = [this](juce::Label& label, const juce::String& labelText)
@@ -1331,17 +1331,17 @@ void MacroSixEditor::layoutModMatrixSection(juce::Rectangle<int> frame,
     modAmountHeader.setText(headerText(2, "AMOUNT"), juce::dontSendNotification);
 
     // Content spans the same 200 px as the dropdown sections (12 px inset each side).
-    modSourceHeader.setBounds(x, y + 24, 80, 14);
-    modDestHeader.setBounds(x + 87, y + 24, 80, 14);
-    modAmountHeader.setBounds(x + 162, y + 24, 50, 14);
+    modSourceHeader.setBounds(x, y + 24, 76, 14);
+    modDestHeader.setBounds(x + 82, y + 24, 76, 14);
+    modAmountHeader.setBounds(x + 126, y + 24, 62, 14);
 
     for (int i = 0; i < 4; ++i)
     {
         const int rowY = y + 42 + i * 64;
-        modSourceBox[(size_t) i].setBounds(x, rowY, 80, 28);
-        modDestBox[(size_t) i].setBounds(x + 87, rowY, 80, 28);
-        modAmountSlider[(size_t) i].setBounds(x + 174, rowY + 2, 26, 26);
-        modAmountValue[(size_t) i].setBounds(x + 162, rowY + 30, 50, 12);
+        modSourceBox[(size_t) i].setBounds(x, rowY, 76, 28);
+        modDestBox[(size_t) i].setBounds(x + 82, rowY, 76, 28);
+        modAmountSlider[(size_t) i].setBounds(x + 164, rowY + 3, 24, 24);
+        modAmountValue[(size_t) i].setBounds(x + 156, rowY + 30, 40, 12);
     }
 }
 
