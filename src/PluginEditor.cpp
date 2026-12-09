@@ -658,9 +658,9 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
 
     // Harmonics/timbre/morph carry a short model-dependent description line
     // under the heading.
-    harmonicsDescription.setFont(juce::Font(juce::FontOptions(10.0f)));
-    timbreDescription.setFont(juce::Font(juce::FontOptions(10.0f)));
-    morphDescription.setFont(juce::Font(juce::FontOptions(10.0f)));
+    harmonicsDescription.setFont(juce::Font(juce::FontOptions(13.0f)));
+    timbreDescription.setFont(juce::Font(juce::FontOptions(13.0f)));
+    morphDescription.setFont(juce::Font(juce::FontOptions(13.0f)));
 
     auto scopeComponent = std::make_unique<ScopeComponent>(processor);
     scopeComponent->setFramed(true);
@@ -1282,8 +1282,8 @@ void MacroSixEditor::resized()
                                  presetSaveAsWidth, 28);
 
     // ---- TOS grid: five columns, every frame runs down to y = 682 ----
-    macroOscFrame.setBounds(18, 64, 224, 406);
-    scopeFrame.setBounds(18, 486, 224, 196);
+    macroOscFrame.setBounds(18, 64, 224, 420);
+    scopeFrame.setBounds(18, 500, 224, 182);
     filterFrame.setBounds(258, 64, 224, 268);
     filterModsFrame.setBounds(258, 348, 224, 334);
     filterEnvFrame.setBounds(498, 64, 224, 300);
@@ -1303,36 +1303,36 @@ void MacroSixEditor::resized()
     modelDescription.setBounds(26, 122, 208, 34);
 
     harmonicsTitle.setBounds(26, 160, 208, 12);
-    harmonicsDescription.setBounds(26, 174, 208, 12);
+    harmonicsDescription.setBounds(26, 174, 208, 16);
 
     if (columns[0].size() > 3)
-        columns[0][3]->setBounds(26, 190, 208, 24);     // harmonics
+        columns[0][3]->setBounds(26, 194, 208, 24);     // harmonics
 
-    timbreTitle.setBounds(26, 220, 208, 12);
-    timbreDescription.setBounds(26, 234, 208, 12);
+    timbreTitle.setBounds(26, 224, 208, 12);
+    timbreDescription.setBounds(26, 238, 208, 16);
 
     if (columns[0].size() > 4)
-        columns[0][4]->setBounds(26, 250, 208, 24);     // timbre
+        columns[0][4]->setBounds(26, 258, 208, 24);     // timbre
 
-    morphTitle.setBounds(26, 280, 208, 12);
-    morphDescription.setBounds(26, 294, 208, 12);
+    morphTitle.setBounds(26, 288, 208, 12);
+    morphDescription.setBounds(26, 302, 208, 16);
 
     if (columns[0].size() > 5)
-        columns[0][5]->setBounds(26, 310, 208, 24);     // morph
+        columns[0][5]->setBounds(26, 322, 208, 24);     // morph
 
     if (columns[0].size() > 6)
-        columns[0][6]->setBounds(26, 340, 208, 38);     // noise (with caption)
+        columns[0][6]->setBounds(26, 352, 208, 38);     // noise (with caption)
 
-    tuningLabel.setBounds(26, 382, 208, 12);
+    tuningLabel.setBounds(26, 394, 208, 12);
 
     if (columns[0].size() > 2)
     {
-        columns[0][1]->setBounds(26, 396, 104, 64);     // coarse
-        columns[0][2]->setBounds(130, 396, 104, 64);    // fine
+        columns[0][1]->setBounds(26, 408, 104, 64);     // coarse
+        columns[0][2]->setBounds(130, 408, 104, 64);    // fine
     }
 
     if (scope != nullptr)
-        scope->setBounds(26, 504, 208, 170);
+        scope->setBounds(26, 518, 208, 156);
 
     // ---- Column 2: filter ----
     if (columns[1].size() > 0)

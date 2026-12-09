@@ -935,7 +935,7 @@ public:
         hintLabel.setText(
             "Values also appear while holding Shift or the right mouse button.",
             juce::dontSendNotification);
-        hintLabel.setFont(juce::Font(juce::FontOptions(9.0f)));
+        hintLabel.setFont(juce::Font(juce::FontOptions(13.0f)));
         hintLabel.setColour(juce::Label::textColourId, dimText);
         hintLabel.setJustificationType(juce::Justification::centredLeft);
         addAndMakeVisible(hintLabel);
@@ -963,11 +963,11 @@ public:
         closeButton.setColour(juce::TextButton::textColourOffId, text);
 
         versionLabel.setJustificationType(juce::Justification::centredLeft);
-        versionLabel.setFont(juce::Font(juce::FontOptions(9.0f)));
+        versionLabel.setFont(juce::Font(juce::FontOptions(13.0f)));
         versionLabel.setColour(juce::Label::textColourId, dimText);
         addAndMakeVisible(versionLabel);
 
-        linkLabel.setFont(juce::Font(juce::FontOptions(9.0f)));
+        linkLabel.setFont(juce::Font(juce::FontOptions(13.0f)));
         linkLabel.setColour(juce::Label::textColourId, accent);
         linkLabel.setTooltip("Open project page");
         linkLabel.onClick = [this]
@@ -1029,7 +1029,7 @@ public:
 
         const auto linkArea = linkLabel.getBounds();
         const auto linkBorder = linkLabel.getBorderSize();
-        const juce::Font linkFont(juce::FontOptions(9.0f));
+        const juce::Font linkFont(juce::FontOptions(13.0f));
         const float textWidth = juce::GlyphArrangement::getStringWidth(
             linkFont, linkLabel.getText());
 
@@ -1067,14 +1067,15 @@ public:
         dragButton.setBounds(numbersRow);
 
         panel.removeFromTop(8);
-        hintLabel.setBounds(panel.removeFromTop(14));
+        hintLabel.setBounds(panel.removeFromTop(18));
 
         auto closeRow = panel.removeFromBottom(28);
         closeButton.setBounds(closeRow.removeFromRight(110));
 
-        auto aboutRow = panel.removeFromBottom(34);
-        versionLabel.setBounds(aboutRow.removeFromTop(15));
-        linkLabel.setBounds(aboutRow.removeFromTop(16));
+        auto aboutRow = panel.removeFromBottom(44);
+        versionLabel.setBounds(aboutRow.removeFromTop(18));
+        aboutRow.removeFromTop(2);
+        linkLabel.setBounds(aboutRow.removeFromTop(18));
     }
 
     void mouseDown(const juce::MouseEvent& e) override
