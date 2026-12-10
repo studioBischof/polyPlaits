@@ -77,7 +77,8 @@ of them. The schema is documented in
 
 Requirements: Windows 10/11 x64, Visual Studio 2022 or newer (MSVC) and
 CMake 3.22+. All third-party code is vendored in `vendor/`, so no package
-manager or submodule checkout is required.
+manager or submodule checkout is required. The shared UI sources are included
+as a subtree in `shared/`, so a plain clone or ZIP download is enough.
 
 ```powershell
 cmake -S . -B build

@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MacroSix VERSION 0.7.0 LANGUAGES C CXX)
+project(MacroSix VERSION 0.7.1 LANGUAGES C CXX)
+
+# Shared UI code. The subtree copy is used for normal clones; the sibling
+# folder remains a fallback for the development checkout.
+set(POLY_SHARED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shared")
+if (NOT EXISTS "${POLY_SHARED_DIR}/UiTheme.h")
+    set(POLY_SHARED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../shared")
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -65,7 +72,7 @@ target_sources(MacroSix PRIVATE
 
 target_include_directories(MacroSix PRIVATE
     src
-    ${CMAKE_CURRENT_SOURCE_DIR}/../shared
+    ${POLY_SHARED_DIR}
     vendor/eurorack
     vendor/sst-filters/include
     vendor/sst-basic-blocks/include
@@ -116,7 +123,7 @@ target_sources(MacroSixRender PRIVATE
 
 target_include_directories(MacroSixRender PRIVATE
     src
-    ${CMAKE_CURRENT_SOURCE_DIR}/../shared
+    ${POLY_SHARED_DIR}
     vendor/eurorack
     vendor/sst-filters/include
     vendor/sst-basic-blocks/include
