@@ -494,6 +494,10 @@ private:
     std::atomic<juce::uint32> noteOnCount{0};
     std::array<float, kScopeBufferSize> scopeBuffer{};
     std::atomic<int> scopeWritePos{0};
+    // Number of samples written since the last source switch. The scope must
+    // not show data from a different source (or from before the switch).
+    std::atomic<int> scopeValidSamples{0};
+    std::atomic<int> scopeRecordedSource{-1};
     std::atomic<int> scopeVoice{-1};
     std::atomic<float> scopeFrequency{261.63f};
     std::atomic<float> scopeLfo1Rate{1.0f};
@@ -545,4 +549,25 @@ private:
     bool seqPendingNoteValid = false;
     int seqPendingNote = 60;
     bool lastTransportPlaying = false;
+
+    // Scope ring buffer (audio thread only). Each write counts towards the
+    // valid history, so switching the displayed source can hide old contents.
+    void pushScopeSample(float value)
+    {
+        const int pos = scopeWritePos.load(std::memory_order_relaxed);
+        scopeBuffer[(size_t)pos] = value;
+        scopeWritePos.store((pos + 1) % kScopeBufferSize,
+                            std::memory_order_release);
+
+        const int valid = scopeValidSamples.load(std::memory_order_relaxed);
+
+        if (valid < kScopeBufferSize)
+            scopeValidSamples.store(valid + 1, std::memory_order_release);
+    }
+
+    void resetScopeHistory()
+    {
+        scopeWritePos.store(0, std::memory_order_release);
+        scopeValidSamples.store(0, std::memory_order_release);
+    }
 };

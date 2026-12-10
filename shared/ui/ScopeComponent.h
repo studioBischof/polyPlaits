@@ -122,12 +122,13 @@ public:
     void resized() override
     {
         const int switchWidth = juce::jmin(102, getWidth());
-        const int switchHeight = 16;
 
+        // Line the switch up with the frame title: the title is drawn in a
+        // 13 px box starting at y = 6, so its text centre sits at y = 12.5.
         if (framed)
-            pathSwitch.setBounds(getWidth() - switchWidth, 1, switchWidth, switchHeight);
+            pathSwitch.setBounds(getWidth() - switchWidth, 5, switchWidth, 14);
         else
-            pathSwitch.setBounds(getWidth() - switchWidth, 3, switchWidth, switchHeight + 2);
+            pathSwitch.setBounds(getWidth() - switchWidth, 3, switchWidth, 16);
     }
 
     // When the scope lives inside a section frame the frame supplies border and
@@ -207,7 +208,10 @@ public:
             return;
         }
 
-        window = juce::jmin(window, count - 2);
+        // `window` stays the nominal span of the plot. When less history is
+        // available (right after a source switch) the trace grows in from the
+        // right instead of stretching the few samples over the whole plot.
+        const int sampleSpan = window;
 
         float peak = 1.0f;
         float posPeak = 0.0f;
@@ -287,14 +291,14 @@ public:
 
         juce::Path path;
 
-        for (int i = 0; i <= window; ++i)
+        const int available = juce::jlimit(0, sampleSpan + 1, count - trigger);
+        const float xStep =
+            plot.getWidth() / (float)juce::jmax(1, sampleSpan);
+
+        for (int i = 0; i < available; ++i)
         {
             const int index = trigger + i;
-            if (index >= count)
-                break;
-
-            const float x = plot.getX()
-                            + plot.getWidth() * (float)i / (float)juce::jmax(1, window);
+            const float x = plot.getRight() - (float)(available - 1 - i) * xStep;
             const float y = plot.getCentreY()
                             - juce::jlimit(-peak * 1.2f, peak * 1.2f,
                                            data[(size_t)index])
@@ -404,7 +408,7 @@ private:
         juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(plot.toNearestInt());
         g.setColour(accent);
-        g.strokePath(welcomeGlyphPath, juce::PathStrokeType(1.2f), transform);
+        g.fillPath(welcomeGlyphPath, transform);
     }
 
     void finishWelcome()

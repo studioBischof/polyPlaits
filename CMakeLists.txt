@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MacroSix VERSION 0.7.2 LANGUAGES C CXX)
+project(MacroSix VERSION 0.7.3 LANGUAGES C CXX)
 
 # Shared UI code. The subtree copy is used for normal clones; the sibling
 # folder remains a fallback for the development checkout.

@@ -283,10 +283,13 @@ inline Palette paletteFor(int index)
                  juce::Colour(0xff555555), juce::Colour(0xff000000),
                  juce::Colour(0xff000000) };
     case 2:
+        // Inverse: dark ground with light strokes. Text and accent are kept
+        // near-white and the outlines are lifted, so the contrast against the
+        // dark background is stronger than the earlier mid-greys.
         return { juce::Colour(0xff2a2a2a), juce::Colour(0xff151515),
-                 juce::Colour(0xff3a3a3a), juce::Colour(0xffd0d0d0),
-                 juce::Colour(0xff8a8a8a), juce::Colour(0xffc0c0c0),
-                 juce::Colour(0xff909090) };
+                 juce::Colour(0xff3a3a3a), juce::Colour(0xfff7f7f7),
+                 juce::Colour(0xffa8a8a8), juce::Colour(0xfffdfdfd),
+                 juce::Colour(0xffbcbcbc) };
     default:
         return { juce::Colour(0xff1b1d22), juce::Colour(0xff14161a),
                  juce::Colour(0xff2a2e36), juce::Colour(0xffe8ecf2),
@@ -433,21 +436,21 @@ public:
             activeTheme == 0
                 ? slider.findColour(juce::Slider::trackColourId)
                 : (activeTheme == 1 ? juce::Colour(0xffb3b3b3)
-                                    : juce::Colour(0xffc8c8c8));
+                                    : juce::Colour(0xffececec));
         // Inverse theme: the thumb sits slightly above the background instead
         // of being a hard black block.
         const auto thumbColour =
             activeTheme == 0
                 ? slider.findColour(juce::Slider::thumbColourId)
                 : (activeTheme == 1 ? juce::Colour(0xffffffff)
-                                    : juce::Colour(0xff454545));
+                                    : juce::Colour(0xff4a4a4a));
 
         bool showMarker = false;
         float markerPos = 0.0f;
         float macroThumbWidth = 11.0f;
         const auto markerColour =
             activeTheme == 2
-                ? juce::Colour(0xff707070)
+                ? juce::Colour(0xff9a9a9a)
                 : slider.findColour(juce::Slider::textBoxTextColourId)
                       .withAlpha(0.8f);
 

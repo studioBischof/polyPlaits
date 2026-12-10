@@ -59,6 +59,9 @@ public:
         message.setVisible(hasMessage);
         nameEditor.setVisible(hasName);
         nameEditor.setText(initialName, false);
+        // Start with the name visible from the left edge; focusFirstControl()
+        // then selects the whole text.
+        nameEditor.setCaretPosition(0);
 
         applyTheme();
         resized();

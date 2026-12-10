@@ -636,6 +636,8 @@ void MacroSixAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     presetFadeSmooth.setCurrentAndTargetValue(1.0f);
     presetFadeOutActive = false;
     presetFadeOutAgeSamples = 0;
+    resetScopeHistory();
+    scopeRecordedSource.store(-1, std::memory_order_relaxed);
     globalLfoPhase = 0.0;
     globalLfoRandom = random.nextFloat() * 2.0f - 1.0f;
     globalLfoRandomTarget = random.nextFloat() * 2.0f - 1.0f;
@@ -1540,6 +1542,14 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     const bool scopeLfoOn =
         apvts.getRawParameterValue("scopeLfo")->load() > 0.5f;
     const int scopeLfoMode = scopeLfoOn ? scopeLfoIndex.load() : 0;
+
+    // A different scope source starts with an empty history, so the display
+    // never shows samples that were recorded for the previous mode/LFO.
+    if (scopeLfoMode != scopeRecordedSource.load(std::memory_order_relaxed))
+    {
+        scopeRecordedSource.store(scopeLfoMode, std::memory_order_relaxed);
+        resetScopeHistory();
+    }
     const float tuningOctaves =
         apvts.getRawParameterValue("tuning")->load();
     const float fineTuningCents =
@@ -2326,11 +2336,7 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
             if (scopeLfoMode > 0
                 && vi == scopeVoice.load(std::memory_order_relaxed))
             {
-                const float scopeLfoValue = scopeLfoMode == 1 ? lfoNorm : lfo2Norm;
-                const int scopePos = scopeWritePos.load(std::memory_order_relaxed);
-                scopeBuffer[(size_t)scopePos] = scopeLfoValue;
-                scopeWritePos.store((scopePos + 1) % kScopeBufferSize,
-                                    std::memory_order_release);
+                pushScopeSample(scopeLfoMode == 1 ? lfoNorm : lfo2Norm);
             }
 
             v.lfoAmpSmooth.setTargetValue(lfoNorm * (lfoToAmp / 100.0f));
@@ -2787,13 +2793,7 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
                         scopeSample = sample;
 
                     if (vi == scopeVoice.load(std::memory_order_relaxed))
-                    {
-                        const int scopePos =
-                            scopeWritePos.load(std::memory_order_relaxed);
-                        scopeBuffer[(size_t)scopePos] = scopeSample;
-                        scopeWritePos.store((scopePos + 1) % kScopeBufferSize,
-                                            std::memory_order_release);
-                    }
+                        pushScopeSample(scopeSample);
                 }
 
                 const float velocity = v.velocitySmooth.getNextValue();
@@ -2851,11 +2851,7 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
                 if (scopeLfoMode == 0
                     && scopeVoice.load(std::memory_order_relaxed) >= 0)
                 {
-                    const float scopeValue = scopePost ? filtered : paraInput;
-                    const int scopePos = scopeWritePos.load(std::memory_order_relaxed);
-                    scopeBuffer[(size_t)scopePos] = scopeValue;
-                    scopeWritePos.store((scopePos + 1) % kScopeBufferSize,
-                                        std::memory_order_release);
+                    pushScopeSample(scopePost ? filtered : paraInput);
                 }
 
                 // Balance law: centre stays unity, the opposite side fades out.
@@ -2912,8 +2908,13 @@ int MacroSixAudioProcessor::readScopeSamples(float* dest, int maxSamples) const
     if (dest == nullptr || maxSamples <= 0)
         return 0;
 
-    const int count = juce::jmin(maxSamples, kScopeBufferSize);
     const int write = scopeWritePos.load(std::memory_order_acquire);
+    const int valid = juce::jlimit(0, kScopeBufferSize,
+                                   scopeValidSamples.load(std::memory_order_acquire));
+    const int count = juce::jmin(maxSamples, valid);
+
+    if (count <= 0)
+        return 0;
 
     for (int i = 0; i < count; ++i)
     {

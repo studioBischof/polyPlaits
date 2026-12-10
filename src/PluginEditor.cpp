@@ -356,13 +356,13 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     lfoSection->registerComponent("lfoFreeButton", &lfoFreeButton);
     lfoSection->registerComponent("lfoModeButton", &lfoModeButton);
     lfoSection->registerComponent("lfoSyncButton", &lfoSyncButton);
-    lfoSection->build(uiSectionFile("lfo.json"), "lfo", defaultLfoSection());
+    lfoSection->build(uiSectionFile("lfo.json"), "lfo", defaultLfoSection(332, 26));
 
     lfo2Section = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     lfo2Section->registerComponent("lfo2FreeButton", &lfo2FreeButton);
     lfo2Section->registerComponent("lfo2ModeButton", &lfo2ModeButton);
     lfo2Section->registerComponent("lfo2SyncButton", &lfo2SyncButton);
-    lfo2Section->build(uiSectionFile("lfo2.json"), "lfo2", defaultLfo2Section());
+    lfo2Section->build(uiSectionFile("lfo2.json"), "lfo2", defaultLfo2Section(332, 26));
 
     macroOscSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     // The model texts come from the JSON (textFrom) and are resolved here.
@@ -889,9 +889,11 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     settingsOverlay->onRescan = [this] { refreshPresetList(); };
     settingsOverlay->onOpenFolder = [this]
     {
+        // Open the presets folder itself. revealToUser() would show its parent
+        // with the folder selected, which looks like "one level too high".
         auto dir = presetDirectory();
         dir.createDirectory();
-        dir.revealToUser();
+        dir.startAsProcess();
     };
     addChildComponent(*settingsOverlay);
     settingsOverlay->setVisible(false);
@@ -958,6 +960,14 @@ void MacroSixEditor::applyTheme()
         styleComponentForTheme(*settingsOverlay);
         settingsOverlay->setState(currentTheme, numbersMode);
         settingsOverlay->repaint();
+    }
+
+    // The dialog is a sibling of the content, so it needs its colours updated
+    // explicitly when the theme changes.
+    if (presetDialog != nullptr)
+    {
+        presetDialog->applyTheme();
+        presetDialog->repaint();
     }
 
     // Role-specific label colours.
@@ -1354,6 +1364,9 @@ void MacroSixEditor::showPresetDialog(const juce::String& title,
         addChildComponent(*presetDialog);
     }
 
+    // Give the dialog its final size first: configure() lays the name field out,
+    // and at zero width the text editor scrolls the name out of view.
+    presetDialog->setBounds(getLocalBounds());
     presetDialog->configure(title, message, initialName, acceptText);
     presetDialog->onCancel = [this]
     {
@@ -1369,7 +1382,6 @@ void MacroSixEditor::showPresetDialog(const juce::String& title,
             onAccept(value);
     };
 
-    presetDialog->setBounds(getLocalBounds());
     presetDialog->setVisible(true);
     presetDialog->toFront(true);
     presetDialog->focusFirstControl();
@@ -1863,7 +1875,7 @@ void MacroSixEditor::resized()
     }
 
     if (modMatrixSection != nullptr)
-        modMatrixSection->layout({ 738, 408, 224, modMatrixSection->getSpec().height });
+        modMatrixSection->layout({ 738, 414, 224, modMatrixSection->getSpec().height });
 
     // ---- Column 5: voices, hold, amp ----
     if (voicesSection != nullptr)

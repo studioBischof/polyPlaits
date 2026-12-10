@@ -1332,7 +1332,7 @@ struct GuiSettingsTexts
     juce::String dark        { "Dark" };
     juce::String hidden      { "Hidden" };
     juce::String dragging    { "While Dragging" };
-    juce::String folder      { "FOLDER" };
+    juce::String folder      { "PRESET FOLDER" };
     juce::String rescan      { "Rescan" };
     juce::String openFolder  { "Open Folder" };
     juce::String reload      { "Reload UI" };
@@ -1342,7 +1342,7 @@ struct GuiSettingsTexts
 inline juce::String guiSettingsTextsToJson(const GuiSettingsTexts& t)
 {
     auto* root = new juce::DynamicObject();
-    root->setProperty("version", 1);
+    root->setProperty("version", 2);
     root->setProperty("title", t.title);
     root->setProperty("theme", t.theme);
     root->setProperty("valueLabels", t.valueLabels);
@@ -1376,6 +1376,14 @@ inline GuiSettingsTexts loadGuiSettingsTexts(const juce::File& file,
 
     if (auto* obj = parsed.getDynamicObject())
     {
+        // Older files keep the short "FOLDER" caption; rewrite them from the
+        // current defaults so the new wording applies.
+        if ((int) obj->getProperty("version") < 2)
+        {
+            file.replaceWithText(guiSettingsTextsToJson(texts));
+            return texts;
+        }
+
         auto take = [obj](const char* key, juce::String& target)
         {
             const auto value = obj->getProperty(key).toString();

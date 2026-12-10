@@ -11,7 +11,7 @@ namespace polyui
 {
 
 // Bumped whenever the section schema changes in a breaking way.
-inline constexpr int uiSchemaVersion = 41;
+inline constexpr int uiSchemaVersion = 42;
 
 // Vocabulary
 //   section -> "title"    : the heading inside the section frame
@@ -287,12 +287,14 @@ inline UiSectionSpec defaultAmpSection(int height = 130)
     return s;
 }
 
-inline UiSectionSpec defaultLfoSection()
+// height and curveGap differ per plug-in: polyPlaits is 20 px taller, and that
+// room goes into the gap below the shape dropdown.
+inline UiSectionSpec defaultLfoSection(int height = 328, int curveGap = 4)
 {
     UiSectionSpec s;
     s.id = "lfo";
     s.title = "";
-    s.height = 328;
+    s.height = height;
     s.spaceAfterSectionTitle = 22;
 
     auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
@@ -300,24 +302,24 @@ inline UiSectionSpec defaultLfoSection()
     { UiNodeSpec n; n.type = "choice"; n.parameter = "lfoShape"; n.text = "Shape";
       n.showTitle = true; n.height = 46; n.spaceBefore = 0; add(n); }
     { UiNodeSpec n; n.type = "curveSwitch"; n.parameter = "lfoCurve";
-      n.height = 28; n.spaceBefore = 4; add(n); }
+      n.height = 28; n.spaceBefore = curveGap; add(n); }
     { UiNodeSpec n; n.type = "componentRow";
       n.parameters = { "lfoModeButton", "lfoSyncButton", "lfoFreeButton" };
       n.height = 28; n.spaceBefore = 10; add(n); }
     { UiNodeSpec n; n.type = "knobRow"; n.parameters = { "lfoRate", "lfoDelay" };
-      n.labels = { "LFO1 Rate", "LFO1 Delay" }; n.height = 64; n.spaceBefore = 26; add(n); }
+      n.labels = { "LFO1 Rate", "LFO1 Delay" }; n.height = 64; n.spaceBefore = 14; add(n); }
     { UiNodeSpec n; n.type = "knobRow"; n.parameters = { "lfoFade", "lfoFadeOut" };
-      n.labels = { "LFO1 Fade In", "LFO1 Fade Out" }; n.height = 64; n.spaceBefore = 20; add(n); }
+      n.labels = { "LFO1 Fade In", "LFO1 Fade Out" }; n.height = 64; n.spaceBefore = 10; add(n); }
 
     return s;
 }
 
-inline UiSectionSpec defaultLfo2Section()
+inline UiSectionSpec defaultLfo2Section(int height = 328, int curveGap = 4)
 {
     UiSectionSpec s;
     s.id = "lfo2";
     s.title = "";
-    s.height = 328;
+    s.height = height;
     s.spaceAfterSectionTitle = 22;
 
     auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
@@ -325,14 +327,14 @@ inline UiSectionSpec defaultLfo2Section()
     { UiNodeSpec n; n.type = "choice"; n.parameter = "lfo2Shape"; n.text = "Shape";
       n.showTitle = true; n.height = 46; n.spaceBefore = 0; add(n); }
     { UiNodeSpec n; n.type = "curveSwitch"; n.parameter = "lfo2Curve";
-      n.height = 28; n.spaceBefore = 4; add(n); }
+      n.height = 28; n.spaceBefore = curveGap; add(n); }
     { UiNodeSpec n; n.type = "componentRow";
       n.parameters = { "lfo2ModeButton", "lfo2SyncButton", "lfo2FreeButton" };
       n.height = 28; n.spaceBefore = 10; add(n); }
     { UiNodeSpec n; n.type = "knobRow"; n.parameters = { "lfo2Rate", "lfo2Delay" };
-      n.labels = { "LFO2 Rate", "LFO2 Delay" }; n.height = 64; n.spaceBefore = 26; add(n); }
+      n.labels = { "LFO2 Rate", "LFO2 Delay" }; n.height = 64; n.spaceBefore = 14; add(n); }
     { UiNodeSpec n; n.type = "knobRow"; n.parameters = { "lfo2Fade", "lfo2FadeOut" };
-      n.labels = { "LFO2 Fade In", "LFO2 Fade Out" }; n.height = 64; n.spaceBefore = 20; add(n); }
+      n.labels = { "LFO2 Fade In", "LFO2 Fade Out" }; n.height = 64; n.spaceBefore = 10; add(n); }
 
     return s;
 }
