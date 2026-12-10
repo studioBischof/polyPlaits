@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MacroSix VERSION 0.5.0 LANGUAGES C CXX)
+project(MacroSix VERSION 0.6.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -65,7 +65,7 @@ target_sources(MacroSix PRIVATE
 
 target_include_directories(MacroSix PRIVATE
     src
-    ${CMAKE_CURRENT_SOURCE_DIR}/shared
+    ${CMAKE_CURRENT_SOURCE_DIR}/../shared
     vendor/eurorack
     vendor/sst-filters/include
     vendor/sst-basic-blocks/include
@@ -90,6 +90,19 @@ target_link_libraries(MacroSix PRIVATE
     juce::juce_recommended_warning_flags
 )
 
+# Deploy the built VST3 bundle to the shared Bitwig scan folder after every build.
+# The helper script renames a locked bundle aside (Windows keeps a loaded DLL
+# usable via its renamed path), so a build still deploys while the DAW is open.
+set(POLY_DEPLOY_VST3_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../VST3")
+add_custom_command(TARGET MacroSix_VST3 POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${POLY_DEPLOY_VST3_DIR}"
+    COMMAND powershell -NoProfile -ExecutionPolicy Bypass -File
+            "${CMAKE_CURRENT_SOURCE_DIR}/cmake/deploy-vst3.ps1"
+            "${CMAKE_CURRENT_BINARY_DIR}/MacroSix_artefacts/$<CONFIG>/VST3/polyPlaits.vst3"
+            "${POLY_DEPLOY_VST3_DIR}/polyPlaits.vst3"
+    COMMENT "Deploying polyPlaits.vst3 -> ${POLY_DEPLOY_VST3_DIR}"
+    VERBATIM)
+
 # Offline render harness: plays a note through the processor and writes a WAV.
 juce_add_console_app(MacroSixRender
     PRODUCT_NAME "MacroSixRender"
@@ -103,7 +116,7 @@ target_sources(MacroSixRender PRIVATE
 
 target_include_directories(MacroSixRender PRIVATE
     src
-    ${CMAKE_CURRENT_SOURCE_DIR}/shared
+    ${CMAKE_CURRENT_SOURCE_DIR}/../shared
     vendor/eurorack
     vendor/sst-filters/include
     vendor/sst-basic-blocks/include

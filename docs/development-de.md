@@ -1,7 +1,7 @@
 # polyPlaits
 
 VST3-Instrument auf Basis von Mutable Instruments **Plaits** mit
-Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.5**.
+Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.6**.
 
 ## Status
 
@@ -14,8 +14,9 @@ Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.5**.
 - [x] Filtertypen: LP K35 (Sättigung No/Mild/Moderate/Heavy/Extreme),
       LP Vintage Ladder (Type 1–3, je mit Bass-Compensation),
       LP OB-Xd 12 dB (Standard/Pushed), LP OB-Xd 24 dB
-      (6/12/18/24 dB, 24 dB Legacy), HP OB-Xd 12 dB und
-      BP OB-Xd 12 dB (je Standard/Pushed)
+      (6/12/18/24 dB, 24 dB Legacy), LP Diode Ladder (6/12/18/24 dB),
+      HP K35 (Sättigung wie LP K35), HP OB-Xd 12 dB,
+      BP OB-Xd 12 dB und N OB-Xd 12 dB (je Standard/Pushed)
 - [x] Drive-Regler vor dem Filter (0–100, bis +18 dB, wie Pre-Gain im Surge-VCF)
 - [x] Filter-Cutoff/Resonanz/Keytrack, Filter-EG, Velocity → Cutoff
 - [x] Custom GUI: 5 Spalten, horizontale Slider, ADSR vertikal,

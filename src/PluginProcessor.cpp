@@ -268,9 +268,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
 
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{"filterType", 1}, "Filter Type",
-        juce::StringArray{"LP K35", "LP Vintage Ladder",
+        juce::StringArray{"LP K35", "LP Vintage Ladder (+CPU)",
                           "LP OB-Xd 12 dB", "LP OB-Xd 24 dB",
-                          "HP OB-Xd 12 dB", "BP OB-Xd 12 dB"}, 0));
+                          "LP Diode Ladder", "HP K35",
+                          "HP OB-Xd 12 dB", "BP OB-Xd 12 dB",
+                          "N OB-Xd 12 dB"}, 0));
 
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{"filterMode", 1}, "Filter Mode",
@@ -289,6 +291,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
         juce::ParameterID{"ladderSubtype", 1}, "Compensation",
         juce::StringArray{"Type 1 Compensated", "Type 2 Compensated",
                           "Type 3 Compensated", "Type 1", "Type 2", "Type 3"}, 0));
+
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{"diodeSubtype", 1}, "Diode Ladder Slope",
+        juce::StringArray{"6 dB", "12 dB", "18 dB", "24 dB"}, 3));
 
     layout.add(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{"keytrack", 1}, "Keytrack",
@@ -1227,7 +1233,7 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     const float noiseAmount =
         juce::jlimit(-1.0f, 1.0f, apvts.getRawParameterValue("noise")->load());
     const int filterType =
-        juce::jlimit(0, 5, (int)apvts.getRawParameterValue("filterType")->load());
+        juce::jlimit(0, 8, (int)apvts.getRawParameterValue("filterType")->load());
 
     sst::filters::FilterType currentFilterType = sst::filters::fut_k35_lp;
     int filterSubtype = 0;
@@ -1254,12 +1260,27 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
             0, 4, (int)apvts.getRawParameterValue("obxd4Subtype")->load());
         break;
     case 4:
+        currentFilterType = sst::filters::fut_diode;
+        filterSubtype = juce::jlimit(
+            0, 3, (int)apvts.getRawParameterValue("diodeSubtype")->load());
+        break;
+    case 5:
+        currentFilterType = sst::filters::fut_k35_hp;
+        filterSubtype = juce::jlimit(
+            0, 4, (int)apvts.getRawParameterValue("filterSubtype")->load());
+        break;
+    case 6:
         currentFilterType = sst::filters::fut_obxd_2pole_hp;
         filterSubtype = juce::jlimit(
             0, 1, (int)apvts.getRawParameterValue("obxd2Subtype")->load());
         break;
-    case 5:
+    case 7:
         currentFilterType = sst::filters::fut_obxd_2pole_bp;
+        filterSubtype = juce::jlimit(
+            0, 1, (int)apvts.getRawParameterValue("obxd2Subtype")->load());
+        break;
+    case 8:
+        currentFilterType = sst::filters::fut_obxd_2pole_n;
         filterSubtype = juce::jlimit(
             0, 1, (int)apvts.getRawParameterValue("obxd2Subtype")->load());
         break;
@@ -1276,7 +1297,7 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     // so the useful part of the control spreads across the full travel.
     float effectiveCutoffHz = cutoffHz;
 
-    if (filterType == 4 || filterType == 5)
+    if (filterType == 6 || filterType == 7)
     {
         if (auto* cutoffParam = apvts.getParameter("cutoff"))
         {
@@ -2627,6 +2648,7 @@ void MacroSixAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     apvts.state.setProperty("lfoDivisionOrder", 2, nullptr);
     apvts.state.setProperty("envModeOrder", 3, nullptr);
     apvts.state.setProperty("oscTriggerOrder", 2, nullptr);
+    apvts.state.setProperty("filterTypeOrder", 2, nullptr);
     apvts.state.setProperty("harmonicsOrder", 2, nullptr);
     apvts.state.setProperty("timbreOrder", 2, nullptr);
     apvts.state.setProperty("bipolarDefaultsFixed", 2, nullptr);
@@ -2683,6 +2705,19 @@ void MacroSixAudioProcessor::loadState(const juce::ValueTree& state)
     const bool legacyEnvMode = envModeOrder != 3;
 
     apvts.replaceState(merged);
+
+    // The filter list was regrouped (LP, HP, BP, N): old presets used
+    // HP OB-Xd = 4 and BP OB-Xd = 5, which now live at 6 and 7.
+    if ((int)state.getProperty("filterTypeOrder", 0) != 2)
+    {
+        static constexpr int oldToNew[6] = { 0, 1, 2, 3, 6, 7 };
+        const int oldIndex = juce::jlimit(
+            0, 5, (int)apvts.getRawParameterValue("filterType")->load());
+
+        if (auto* param = apvts.getParameter("filterType"))
+            param->setValueNotifyingHost(
+                param->convertTo0to1((float)oldToNew[oldIndex]));
+    }
 
     if (legacyEnvMode)
     {
@@ -3077,6 +3112,7 @@ void MacroSixAudioProcessor::loadState(const juce::ValueTree& state)
     apvts.state.setProperty("harmonicsOrder", 2, nullptr);
     apvts.state.setProperty("timbreOrder", 2, nullptr);
     apvts.state.setProperty("bipolarDefaultsFixed", 2, nullptr);
+    apvts.state.setProperty("filterTypeOrder", 2, nullptr);
 }
 
 void MacroSixAudioProcessor::setStateInformation(const void* data, int sizeInBytes)

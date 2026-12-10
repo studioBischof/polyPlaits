@@ -54,7 +54,8 @@ ladder, vintage ladder, OB-Xd 12/24 dB, HP and BP variants).
    [releases](https://github.com/studioBischof/polyPlaits/releases) page.
 2. Unzip it and copy the `polyPlaits.vst3` folder to
    `C:\Program Files\Common Files\VST3`.
-3. Rescan your plugins in the DAW.
+3. Rescan your plugins in the DAW. In Bitwig a rescan is enough; the DAW does
+   not need to be restarted.
 
 Presets are stored in `Documents\polyPlaits\Presets`.
 
