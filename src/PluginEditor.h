@@ -158,6 +158,7 @@ private:
     std::unique_ptr<UiSectionBuilder> voicesSection;
     std::unique_ptr<UiSectionBuilder> filterSection;
     std::unique_ptr<UiSectionBuilder> filterEnvSection;
+    std::unique_ptr<UiSectionBuilder> auxEnvSection;
     std::unique_ptr<UiSectionBuilder> ampEnvSection;
     std::unique_ptr<UiSectionBuilder> glideSection;
     std::unique_ptr<UiSectionBuilder> voiceHoldSection;
@@ -172,6 +173,9 @@ private:
 
     // Sequencer panel behind the AMP ENV section.
     SectionTitleSwitch ampEnvTitleSwitch;
+    SectionTitleSwitch filterEnvTitleSwitch;
+    int envPanelMode = 0;
+    void setEnvPanelMode(int mode, bool store);
     std::array<std::unique_ptr<MacroSixKnob>, 5> seqFaders;
     std::unique_ptr<SeqStepLight> seqLight;
     std::unique_ptr<SeqFaderStrip> seqStrip;

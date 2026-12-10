@@ -1,7 +1,34 @@
 # polyPlaits
 
 VST3-Instrument auf Basis von Mutable Instruments **Plaits** mit
-Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.6**.
+Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.7**.
+
+## Änderungen 0.7
+
+- Dritte Hüllkurve **AUX ENVELOPE** (ENV AUX) mit eigenem A/D/S/R,
+  Kurven-Buttons und Envelope-Mode; Umschalter FILTER ENVELOPE /
+  AUX ENVELOPE in der Titelzeile, Zustand im Plugin-State.
+- Mod-Matrix: neue Quelle und neues Ziel **ENV AUX**; Quelle **LFO** wurde
+  zu **LFO1**; die Ziele LFO, LFO2 und Rate entfallen; neu sind
+  **LFOR1/LFOR2** zur Regelung der LFO-Rate.
+- Amount 100 % entspricht dem vollen normierten Parameterbereich des Ziels;
+  LFOR1/LFOR2 fahren die Rate von 0,01 bis 50 Hz (0 % = Reglerwert).
+- Sequencer-Schritte und alle Sustain-Regler in Prozent (0–100 %);
+  Preset-Migration über `levelPercentOrder` (2).
+- Mod-Matrix-Migration: `modMatrixOrder` 11 (ENV AUX einsortiert,
+  alte LFO/LFO2/Rate-Ziele werden zu None, LFOR1/LFOR2 ergänzt).
+- Curve-Slider: inaktive Shapes (Sine, Pulse, S&H, Random Smooth) komplett
+  grau ohne Griff; Griff in Dark/Inverse dunkel und halbtransparent,
+  in Atari hell.
+- Titel-Schalter: beide Titel auf gemeinsamer Grundlinie, Verbindungslinie
+  exakt auf der Schriftmitte.
+- Scope-Kopfzeile: PRE/POST/LFO rechtsbündig, unter LFO folgt die Anzeige
+  dem aktiven LFO1/LFO2-Tab.
+- Layout: LFO-Sektion 328 px, Mod Matrix 264 px bei y=408; Voice Hold
+  über Glide.
+- Fix: Bei globalem LFO steuert nur noch die zuletzt ausgelöste Stimme die
+  ENV-AUX-modulierte Rate; ausklingende Stimmen überschreiben sie nicht mehr.
+- UI-Schema 41 (`filterEnv` ohne Titel, neue Sektion `auxEnv`).
 
 ## Status
 
@@ -27,7 +54,9 @@ Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.6**.
       LFO Mode, LFO Sync) als einzeilige Toggle-Switches
 - [x] Alle GUI-Texte skalieren mit der Fenstergröße
 - [x] Zwei LFOs (LFO1/LFO2, per Titel-Switch umschaltbar): Sinus, Sägezahn
-      auf/ab, Puls, Dreieck, Random, Rate bis 50 Hz, Delay, Fade-in/out,
+      auf/ab, Puls, Dreieck, S&H, Random Smooth, stufenlose Curve
+      (außen/linear/innen) für Sägezahn und Dreieck, Rate bis 50 Hz,
+      Delay, Fade-in/out,
       Amount auf Cutoff und Amp, Poly/Mono, Sync und freilaufender Free-Modus
 - [x] Noise-Regler: Mitte 0, links Pink Noise (-50), rechts White Noise (+50), fein um 0,
       folgt Amp- und Filter-ADSR (Attack/Decay/Sustain/Release)
@@ -37,12 +66,15 @@ Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.6**.
       gegen andere Instrumente
 - [x] Latch/Kill unter den OSC-Reglern: gehaltene Noten werden gespeichert,
       ein neuer Akkord nach vollständigem Loslassen ersetzt sie; Kill leert den Speicher
-- [x] Modmatrix: 5 Slots; Sources AT, ENV A/F, LFO, LFO2, MODW, RAND,
-      SEQ, SEQ T, VEL; Ziele u. a. Amp, Cutoff, Detune, Harmonics,
-      LFO/LFO2, Morph, Notes, Pitch, Timbre, Trigger; alphabetisch sortiert
+- [x] Modmatrix: 5 Slots; Sources AT, ENV A/F/ENV AUX, LFO1, LFO2, MODW,
+      RAND, SEQ, SEQ T, VEL; Ziele u. a. Amp, Cutoff, Detune, Harmonics,
+      LFOR1/LFOR2; alphabetisch sortierte Auswahllisten
 - [x] Step-Sequencer mit SeqT-Notenmodus und optionalem DAW-Sync
       (Transport + BPM-Rate)
 - [x] Amp-ADSR (A/D/S/R) zusätzlich zum Filter-ADSR
+- [x] Aux-ADSR als dritte Hüllkurve (ENV AUX), über den Titel-Schalter
+      FILTER ENVELOPE / AUX ENVELOPE erreichbar
+- [x] Sequencer-Schritte und Sustain-Regler in Prozent (0–100 %)
 - [x] Envelope Mode: Digital/Analog jeweils Fast/Slow mit Surge-Envelope-Kurven
 - [x] Wählbares Voice-Stealing (Current oder Retrigger); im Retrigger-Modus
       blendet die alte Stimme in ca. 10 ms aus, die neue Note startet mit
@@ -62,7 +94,7 @@ Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.6**.
       (schwarz/weiß, komplett ohne Farbe); die Auswahl wird im
       Plugin-State bzw. DAW-Preset gespeichert
 - [x] Size-Button in der Titelzeile: füllt das verfügbare Display;
-e      erneuter Klick stellt die vorherige Fenstergröße wieder her
+      ein erneuter Klick stellt die vorherige Fenstergröße wieder her
 - [x] Filtermodus Poly/Paraphonic: ein gemeinsames Filter für alle Noten
 - [x] Master Volume oben rechts in der Titelzeile
 - [x] Bipolare Regler (EG Amount, Velocity, Keytrack, LFO Amount,
@@ -76,12 +108,19 @@ e      erneuter Klick stellt die vorherige Fenstergröße wieder her
       Rescan und Open Folder liegen im Settings-Overlay unter FOLDER
       (neues Preset mit Namensabfrage, Überschreiben mit Nachfrage)
 - [x] Undo/Redo-Pfeile links in der Titelzeile für Parameteränderungen
-- [x] Scope: klanggetriggert, Pre/Post-Filter als PRE/POST-Toggle;
-      Klick irgendwo ins Scope toggelt, Trigger mit hoher Hysterese für stabile
+- [x] Scope: klanggetriggert, Umschalter PRE/POST/LFO;
+      Klick irgendwo ins Scope schaltet weiter, unter LFO wird der aktive
+      LFO1/LFO2-Tab angezeigt und als Kurve gezeichnet; Trigger mit hoher
+      Hysterese für stabile
       Bilder auch bei komplexen Plaits-Wellenformen; vor der ersten Note läuft
       eine zufällige, kursive Begrüßung (HELLO, HALLO, HOLA, CIAO, OLÁ, HEJ,
       BONJOUR, SALUT, AHOJ, HEI, CZEŚĆ, MERHABA) von rechts nach links durchs
       Scope
+- [x] NaN/Inf-Absicherung im Audio-Pfad: `std::isfinite`-Prüfung am Ausgang
+      (nicht-endliche Samples werden genullt statt an den Host gegeben);
+      bei Erkennung werden laufende Filterzustände zurückgesetzt (Voice- und
+      Paraphonic-Filter), damit sich NaN nicht dauerhaft im rekursiven
+      Zustand festsetzt; Scope-Buffer wird beim Auslesen bereinigt
 - [ ] Installer
 
 ## Build
@@ -167,6 +206,7 @@ Presets liegen als XML-Dateien in:
   0-100-Skala angezeigt (Keytrack: -100…+100 %, Cutoff mit 2 Nachkommastellen)
 - LFO Rate: 0.010-50.000 Hz, Anzeige in Hz
 - Sequencer Rate: 0.100-50.000 Hz, Anzeige in Hz
+- Sequencer-Schritte: 0-100 % (Default 50 %); getaktet über die Sequencer-Rate
 - Filtertyp: LP K35, LP Vintage Ladder, LP/HP/BP OB-Xd 12 dB oder LP OB-Xd 24 dB
 - Drive (0-100): Pre-Filter-Gain bis +18 dB (wie "Drive" im Surge-VCF)
 - K35-Sättigung: No / Mild / Moderate / Heavy / Extreme (Default Moderate)
@@ -177,11 +217,17 @@ Presets liegen als XML-Dateien in:
 - Keytrack (-100…+100 %, Default +100 %, negativ = invertiert),
   Filter EG Amount (-100…+100 %, Default +50 %)
 - Velocity → Cutoff (-100…+100 %, Default +27 %), bipolar
-- Filter Attack/Decay/Sustain/Release (Default 4 / 428 / 307 / 204 ms)
-- Amp Attack/Decay/Sustain/Release (Default 180 / 76 / 268 / 746 ms)
+- Filter Attack/Decay/Sustain/Release (Default 4 ms / 428 ms / 30,7 % / 204 ms)
+- Amp Attack/Decay/Sustain/Release (Default 180 ms / 76 ms / 26,8 % / 746 ms)
+- Aux Attack/Decay/Sustain/Release (Default 4 ms / 428 ms / 30,7 % / 204 ms)
   A/D/R: 3,9 ms-32 s logarithmisch wie Surge; Anzeige 0-100 = Reglerposition
-  (Mitte = 50). Hüllkurvenkurven sind derzeit linear.
-- LFO1/LFO2: Shape (Sine/Saw up/Saw down/Pulse/Triangle/Random),
+  (Mitte = 50), Sustain in Prozent (0-100 %). Zwischen den Fadern sitzen drei
+  Kurven-Buttons (Attack, Decay, Release), die per Klick Linear / Curve Up /
+  Curve Down durchschalten. Digital nutzt Surges Shape-Werte; Analog behält
+  seine native Kurve und wird von Up/Down zusätzlich gewölbt.
+- LFO1/LFO2: Shape (Sine/Saw up/Saw down/Pulse/Triangle/S&H/Random Smooth),
+  Curve stufenlos (außen/linear/innen für Saw und Triangle;
+  bei anderen Shapes inkl. Pulse ausgegraut),
   Mode (Poly/Mono), Sync Free/Synced; im Sync-Modus zeigt der Rate-Slider
   die Division 128/1 bis 1/128 (langsam → schnell, Default 1/4) statt Hz.
   Free-Button: globaler, freilaufender LFO ohne Reset durch Notes, Sequencer
@@ -195,11 +241,12 @@ Presets liegen als XML-Dateien in:
 - Fine Tuning (Default 0, -100..+100 Cent)
 - Latch (Default aus): hält gespielte Noten; Kill löscht den Latch-Speicher;
   "Kill Latch" ist als Automation-Parameter verfügbar (steigende Flanke)
-- Modmatrix: 5 × Source (None/AT/ENV A/ENV F/LFO/LFO2/MODW/RAND/SEQ/
-  SEQ T/VEL), Destination (None/Amp/Cutoff/Detune/ENV A/ENV F/Fine/
-  Harmonics/LFO/LFO2/Morph/Noise/Notes/Pan/Pitch/Range/Rate/Resonance/
+- Modmatrix: 5 × Source (None/AT/ENV A/ENV F/ENV AUX/LFO1/LFO2/MODW/RAND/SEQ/
+  SEQ T/VEL), Destination (None/Amp/Cutoff/Detune/ENV A/ENV F/ENV AUX/Fine/
+  Harmonics/LFOR1/LFOR2/Morph/Noise/Notes/Pan/Pitch/Range/Resonance/
   Timbre/Time/Trigger), Amount −100…+100 %, Mittelstellung bei 0 markiert;
-  die Auswahllisten werden alphabetisch sortiert
+  LFOR1/LFOR2 regeln die LFO-Rate über den vollen Parameterbereich
+  (0,01–50 Hz bei 0…100 %); die Auswahllisten werden alphabetisch sortiert
 - SEQ T: löst nur bei den Zielen Notes oder Pitch eigene Noten aus; die
   Step-Werte steuern die Pitch-Offsets (±24 Halbtöne bei Amount 100 %), die
   zuletzt gespielte Taste ist der Root (ohne Taste C4). Auf anderen Zielen
@@ -209,8 +256,9 @@ Presets liegen als XML-Dateien in:
   Rate an das Host-BPM; der Rate-Regler wird dann zur Division
   128/1…1/128 (langsam → schnell)
 - Trigger: löst bei steigender Modulationsflanke einen Oszillator-Retrigger aus
-- Scope: Pre/Post-Filter als PRE/POST-Toggle (Default Pre), aktiver Teil grün;
-  Klick irgendwo ins Scope toggelt
+- Scope: Umschalter PRE/POST/LFO (Default PRE), aktiver Teil grün;
+  Klick irgendwo ins Scope schaltet weiter; unter LFO wird der aktive
+  LFO1/LFO2-Tab angezeigt
 - Voices 1-24 (Default 12), Unison 1-8 (Default 1, auf Voices begrenzt),
   Detune 0-100 Cent (Default 0, als Spanne über den Unison-Stack);
   jede Note belegt so viele Stimmen, wie Unison angibt, der Pegel wird mit
@@ -234,8 +282,8 @@ Jede Sektion des Interfaces wird aus einer JSON-Datei aufgebaut:
 %USERPROFILE%\Documents\polyPlaits\ui\*.json
 ```
 
-Eine Datei pro Sektion: `voices`, `filter`, `filterEnv`, `ampEnv`, `lfo`,
-`lfo2`, `voiceHold`, `amp`, `macroOsc`, `modMatrix`, `scope`. Dazu kommt
+Eine Datei pro Sektion: `voices`, `filter`, `filterEnv`, `auxEnv`, `ampEnv`,
+`lfo`, `lfo2`, `voiceHold`, `amp`, `macroOsc`, `modMatrix`, `scope`. Dazu kommt
 `settings.json` mit den Texten des Optionen-Dialogs (`title`, `theme`,
 `valueLabels`, `hint`, `atari`, `inverse`, `dark`, `hidden`, `dragging`,
 `folder`, `rescan`, `openFolder`, `reload`, `close`); fehlende Eintraege
@@ -245,7 +293,7 @@ Verhalten:
 
 - Fehlt eine Datei, wird sie beim Start aus der eingebauten Default-Spec
   geschrieben.
-- Dateien mit aelterer `version` (aktuell 33) werden ueberschrieben.
+- Dateien mit aelterer `version` (aktuell 41) werden ueberschrieben.
 - **Reload UI** im Optionen-Dialog liest die Dateien neu, ohne Neustart.
 - Theme und Zahlenmodus gehoeren zum Plugin-State, nicht in die Sektionen.
 - Keine Style-Overrides: Schriftgroessen, Farben und Reglergroessen sind fest

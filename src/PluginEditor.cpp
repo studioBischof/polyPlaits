@@ -252,6 +252,10 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     filterEnvSection->build(uiSectionFile("filterEnv.json"), "filterEnv",
                             defaultFilterEnvSection());
 
+    auxEnvSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
+    auxEnvSection->build(uiSectionFile("auxEnv.json"), "auxEnv",
+                         defaultAuxEnvSection());
+
     ampEnvSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     ampEnvSection->build(uiSectionFile("ampEnv.json"), "ampEnv", defaultAmpEnvSection(310));
 
@@ -289,7 +293,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     {
         if (auto* param = processor.apvts.getParameter(
                 "seqStep" + juce::String(step + 1)))
-            param->setValueNotifyingHost(param->convertTo0to1(value));
+            param->setValueNotifyingHost(value);
     };
     content.addAndMakeVisible(*seqStrip);
 
@@ -411,7 +415,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
                                                   const UiNodeSpec& node)
                                            { layoutModMatrixSection(r, node); });
     modMatrixSection->build(uiSectionFile("modMatrix.json"), "modMatrix",
-                            defaultModMatrixSection(326));
+                            defaultModMatrixSection());
 
     scopeSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     scopeSection->registerCustomLayout("scope",
@@ -419,12 +423,10 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
                                               const UiNodeSpec&)
                                        {
                                            if (scope != nullptr)
-                                               scope->setBounds(r.getX() + 8, r.getY(),
-                                                                r.getWidth(),
-                                                                r.getHeight() - 8);
+                                               scope->setBounds(r.getX() + 4, r.getY() + 4, r.getWidth() - 8, r.getHeight() - 8);
                                        });
     scopeSection->build(uiSectionFile("scope.json"), "scope", defaultScopeSection(162));
-    scopeSection->setTitleLineRightInset(64);
+    scopeSection->setTitleLineRightInset(114);
 
     filterModsSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     filterModsSection->build(uiSectionFile("filterMods.json"), "filterMods",
@@ -530,6 +532,10 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     lfoTitleSwitch.setTitles("LFO1", "LFO2");
     lfoTitleSwitch.onSelect = [this](int index) { setLfoPanelMode(index, true); };
     content.addAndMakeVisible(lfoTitleSwitch);
+
+    filterEnvTitleSwitch.setTitles("FILTER ENVELOPE", "AUX ENVELOPE");
+    filterEnvTitleSwitch.onSelect = [this](int index) { setEnvPanelMode(index, true); };
+    content.addAndMakeVisible(filterEnvTitleSwitch);
 
     auto masterControl =
         std::make_unique<MacroSixKnob>(processor.apvts, "gain", "Master");
@@ -869,6 +875,8 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
 
     setLfoPanelMode(
         (int)processor.apvts.state.getProperty("lfoPanel", 0), false);
+    setEnvPanelMode(
+        (int)processor.apvts.state.getProperty("envPanel", 0), false);
 
     applyNumbersMode();
 
@@ -1023,9 +1031,10 @@ void MacroSixEditor::applyNumbersMode()
             knob->setValuesEnabled(showValues);
 
     for (auto* section : { voicesSection.get(), filterSection.get(),
-                           filterEnvSection.get(), ampEnvSection.get(),
-                           voiceHoldSection.get(), ampSection.get(), lfoSection.get(),
-                           lfo2Section.get(), filterModsSection.get(), macroOscSection.get() })
+                           filterEnvSection.get(), auxEnvSection.get(),
+                           ampEnvSection.get(), voiceHoldSection.get(), ampSection.get(),
+                           lfoSection.get(), lfo2Section.get(), filterModsSection.get(),
+                           macroOscSection.get() })
         if (section != nullptr)
             for (auto& control : section->getControls())
                 if (auto* knob = dynamic_cast<MacroSixKnob*>(control.get()))
@@ -1568,8 +1577,28 @@ void MacroSixEditor::setLfoPanelMode(int mode, bool store)
     if (lfo2DivisionKnob != nullptr)
         lfo2DivisionKnob->setVisible(!first && lastLfo2Sync);
 
+    processor.setScopeLfoIndex(lfoPanelMode + 1);
+
+    if (scope != nullptr)
+        scope->repaint();
+
     if (store)
         processor.apvts.state.setProperty("lfoPanel", lfoPanelMode, nullptr);
+}
+
+void MacroSixEditor::setEnvPanelMode(int mode, bool store)
+{
+    envPanelMode = juce::jlimit(0, 1, mode);
+    filterEnvTitleSwitch.setActiveIndex(envPanelMode);
+
+    if (filterEnvSection != nullptr)
+        filterEnvSection->setVisible(envPanelMode == 0);
+
+    if (auxEnvSection != nullptr)
+        auxEnvSection->setVisible(envPanelMode == 1);
+
+    if (store)
+        processor.apvts.state.setProperty("envPanel", envPanelMode, nullptr);
 }
 
 void MacroSixEditor::setSeqPanelMode(int mode, bool store)
@@ -1656,15 +1685,15 @@ void MacroSixEditor::layoutModMatrixSection(juce::Rectangle<int> frame,
     // Content spans the same 200 px as the dropdown sections (12 px inset each side).
     // Wide dropdowns, then a short gap and the amount knob right at the inner
     // edge of the frame.
-    modSourceHeader.setBounds(x - 6, y + 34, 78, 14);
-    modDestHeader.setBounds(x + 76, y + 34, 78, 14);
+    modSourceHeader.setBounds(x - 6, y + 32, 78, 14);
+    modDestHeader.setBounds(x + 76, y + 32, 78, 14);
     // Right aligned so the final T ends where the circle ends; the label box
     // extends a few pixels past the content edge to cancel the side bearing.
-    modAmountHeader.setBounds(x + 139, y + 34, 62, 14);
+    modAmountHeader.setBounds(x + 139, y + 32, 62, 14);
 
     for (int i = 0; i < 5; ++i)
     {
-        const int rowY = y + 52 + i * 50;
+        const int rowY = y + 50 + i * 42;
         modSourceBox[(size_t) i].setBounds(x, rowY, 78, 28);
         modDestBox[(size_t) i].setBounds(x + 82, rowY, 78, 28);
         modAmountSlider[(size_t) i].setBounds(x + 172, rowY + 3, 24, 24);
@@ -1744,7 +1773,7 @@ void MacroSixEditor::resized()
 
     // ---- TOS grid: five columns, every frame runs down to y = 702 ----
     if (glideSection != nullptr)
-        glideSection->layout({ 978, 366, 224, glideSection->getSpec().height });
+        glideSection->layout({ 978, 452, 224, glideSection->getSpec().height });
 
 
     // ---- Column 1: oscillator (ui/macroOsc.json + ui/scope.json) ----
@@ -1766,6 +1795,11 @@ void MacroSixEditor::resized()
     // ---- Column 3: envelopes (ui/filterEnv.json + ui/ampEnv.json) ----
     if (filterEnvSection != nullptr)
         filterEnvSection->layout({ 498, 64, 224, filterEnvSection->getSpec().height });
+
+    if (auxEnvSection != nullptr)
+        auxEnvSection->layout({ 498, 64, 224, auxEnvSection->getSpec().height });
+
+    filterEnvTitleSwitch.setBounds(508, 69, 204, 14);
 
     if (ampEnvSection != nullptr)
     {
@@ -1829,14 +1863,14 @@ void MacroSixEditor::resized()
     }
 
     if (modMatrixSection != nullptr)
-        modMatrixSection->layout({ 738, 352, 224, modMatrixSection->getSpec().height });
+        modMatrixSection->layout({ 738, 408, 224, modMatrixSection->getSpec().height });
 
     // ---- Column 5: voices, hold, amp ----
     if (voicesSection != nullptr)
         voicesSection->layout({ 978, 64, 224, voicesSection->getSpec().height });
 
     if (voiceHoldSection != nullptr)
-        voiceHoldSection->layout({ 978, 462, 224, voiceHoldSection->getSpec().height });
+        voiceHoldSection->layout({ 978, 366, 224, voiceHoldSection->getSpec().height });
 
     if (ampSection != nullptr)
         ampSection->layout({ 978, 548, 224, ampSection->getSpec().height });

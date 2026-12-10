@@ -31,7 +31,10 @@ public:
         }
     };
 
-    SurgeVoiceEnvelope() : env(&provider) {}
+    SurgeVoiceEnvelope() : env(&provider)
+    {
+        lastStage = (int) env.s_complete;
+    }
 
     void setSampleRate(double sr)
     {
@@ -45,7 +48,23 @@ public:
         updateNormTimes();
     }
 
-    void setDigital(bool shouldBeDigital) { digital = shouldBeDigital; }
+    void setDigital(bool shouldBeDigital)
+    {
+        if (digital == shouldBeDigital)
+            return;
+
+        digital = shouldBeDigital;
+        lastStage = (int) env.stage;
+        stageStart = lastOutput;
+    }
+
+    // Surge shapes: 0 = curve up, 1 = linear, 2 = curve down.
+    void setShapes(int attack, int decay, int release)
+    {
+        attackShape = juce::jlimit(0, 2, attack);
+        decayShape = juce::jlimit(0, 2, decay);
+        releaseShape = juce::jlimit(0, 2, release);
+    }
 
     void setSlow(bool shouldBeSlow)
     {
@@ -59,19 +78,29 @@ public:
     void reset()
     {
         gate = false;
+        lastOutput = 0.0f;
+        stageStart = 0.0f;
+        lastStage = (int) env.s_complete;
         env.immediatelySilence();
     }
 
     void noteOn()
     {
         gate = true;
+        lastOutput = 0.0f;
+        stageStart = 0.0f;
+        lastStage = (int) env.s_attack;
         env.attackFrom(0.0f, attackNorm, attackShape, digital);
     }
 
     void noteOnFromCurrent()
     {
+        const float start = juce::jlimit(0.0f, 1.0f, lastOutput);
         gate = true;
-        env.attackFrom(env.output, attackNorm, attackShape, digital);
+        lastOutput = start;
+        stageStart = start;
+        lastStage = (int) env.s_attack;
+        env.attackFrom(start, attackNorm, attackShape, digital);
     }
 
     void noteOff() { gate = false; }
@@ -80,7 +109,26 @@ public:
     {
         env.process(attackNorm, decayNorm, params.sustain, releaseNorm,
                     attackShape, decayShape, releaseShape, gate);
-        return env.output;
+
+        if (digital)
+        {
+            lastStage = (int) env.stage;
+            lastOutput = env.output;
+            stageStart = lastOutput;
+            return lastOutput;
+        }
+
+        if (lastStage != (int) env.stage)
+        {
+            lastStage = (int) env.stage;
+            stageStart = lastOutput;
+        }
+
+        // "Linear" keeps the native analog response. Curve up/down bend it
+        // without changing the sustain level or the stage endpoints.
+        const bool plain = attackShape == 1 && decayShape == 1 && releaseShape == 1;
+        lastOutput = plain ? env.output : shapeAnalogOutput();
+        return lastOutput;
     }
 
     bool isActive() const
@@ -88,9 +136,66 @@ public:
         return env.stage != env.s_complete && env.stage != env.s_eoc;
     }
 
-    float currentLevel() const noexcept { return env.output; }
+    float currentLevel() const noexcept { return lastOutput; }
 
 private:
+    static float shapedProgress(int shape, float progress, bool rising) noexcept
+    {
+        const float p = juce::jlimit(0.0f, 1.0f, progress);
+
+        if (shape == 0)
+            return rising ? std::sqrt(p) : 1.0f - std::sqrt(1.0f - p);
+
+        if (shape == 2)
+        {
+            if (rising)
+                return p * p * p;
+
+            const float q = 1.0f - p;
+            return 1.0f - q * q * q;
+        }
+
+        return p;
+    }
+
+    float shapeAnalogOutput()
+    {
+        const int stage = (int) env.stage;
+        const float raw = juce::jlimit(0.0f, 1.0f, env.output);
+
+        if (stage == (int) env.s_attack)
+        {
+            const float span = juce::jmax(1.0e-4f, 1.0f - stageStart);
+            const float progress = juce::jlimit(0.0f, 1.0f,
+                                                (raw - stageStart) / span);
+            return juce::jlimit(0.0f, 1.0f,
+                                stageStart + span * shapedProgress(
+                                                          attackShape, progress, true));
+        }
+
+        if (stage == (int) env.s_decay)
+        {
+            const float target = juce::jlimit(0.0f, 1.0f, params.sustain);
+            const float span = juce::jmax(1.0e-4f, stageStart - target);
+            const float progress = juce::jlimit(0.0f, 1.0f,
+                                                (stageStart - raw) / span);
+            return stageStart + (target - stageStart)
+                                    * shapedProgress(decayShape, progress, false);
+        }
+
+        if (stage == (int) env.s_release
+            || stage == (int) env.s_analog_residual_release)
+        {
+            const float span = juce::jmax(1.0e-4f, stageStart);
+            const float progress = juce::jlimit(0.0f, 1.0f,
+                                                (stageStart - raw) / span);
+            return stageStart * (1.0f - shapedProgress(
+                                             releaseShape, progress, false));
+        }
+
+        return env.output;
+    }
+
     void updateNormTimes()
     {
         attackNorm = normForSeconds(params.attack);
@@ -117,6 +222,8 @@ private:
     float attackNorm = 0.0f, decayNorm = 0.0f, releaseNorm = 0.0f;
     int attackShape = 1, decayShape = 1, releaseShape = 1;
     bool digital = true, slow = false, gate = false;
+    float lastOutput = 0.0f, stageStart = 0.0f;
+    int lastStage = 0;
 };
 
 class MacroSixAudioProcessor : public juce::AudioProcessor
@@ -184,7 +291,19 @@ public:
     // Current step of the built-in sequencer (for the running light).
     int getSeqStep() const noexcept { return seqIndex; }
     double getScopeSampleRate() const { return currentSampleRate; }
-    float getScopeFrequency() const { return scopeFrequency.load(); }
+    double getScopeLfoSampleRate() const { return scopeLfoSampleRate.load(); }
+    int getScopeLfoIndex() const { return scopeLfoIndex.load(); }
+    void setScopeLfoIndex(int index) { scopeLfoIndex.store(juce::jlimit(1, 2, index)); }
+    float getScopeFrequency() const
+    {
+        const auto* lfo = apvts.getRawParameterValue("scopeLfo");
+
+        if (lfo != nullptr && lfo->load() > 0.5f)
+            return scopeLfoIndex.load() == 2 ? scopeLfo2Rate.load()
+                                             : scopeLfo1Rate.load();
+
+        return scopeFrequency.load();
+    }
     float consumeOutputPeak() { return outputPeak.exchange(0.0f, std::memory_order_acq_rel); }
 
     juce::UndoManager undoManager;
@@ -215,6 +334,7 @@ private:
 
         SurgeVoiceEnvelope env;
         SurgeVoiceEnvelope filterEnv;
+        SurgeVoiceEnvelope auxEnv;
 
         sst::filters::FilterCoefficientMaker<> coeffMaker;
         sst::filters::QuadFilterUnitState filterState{};
@@ -259,6 +379,7 @@ private:
         float lfoOutGain = 1.0f;
         bool lfoFadingOut = false;
         float lfoRandomValue = 0.0f;
+        float lfoRandomTarget = 0.0f;
         float random1Value = 0.0f;
         float lfoFadeInc = 0.0f;
 
@@ -269,6 +390,7 @@ private:
         float lfo2OutGain = 1.0f;
         bool lfo2FadingOut = false;
         float lfo2RandomValue = 0.0f;
+        float lfo2RandomTarget = 0.0f;
         float lfo2FadeInc = 0.0f;
 
         float panMod = 0.0f;
@@ -279,6 +401,11 @@ private:
         float lfo2Strength = 1.0f;
         float envAStrength = 1.0f;
         float envFStrength = 1.0f;
+        float envXStrength = 1.0f;
+
+        // Rate scaling from the LFOR1 / LFOR2 destinations.
+        float lfoRateScale = 1.0f;
+        float lfo2RateScale = 1.0f;
 
         // Portamento: current pitch in semitones and its ramp to the target.
         float glideNote = 60.0f;
@@ -339,20 +466,26 @@ private:
     float lastAmpSustain = -1.0f, lastAmpRelease = -1.0f;
     float lastFilterAttack = -1.0f, lastFilterDecay = -1.0f;
     float lastFilterSustain = -1.0f, lastFilterRelease = -1.0f;
+    float lastAuxAttack = -1.0f, lastAuxDecay = -1.0f;
+    float lastAuxSustain = -1.0f, lastAuxRelease = -1.0f;
 
     double globalLfoPhase = 0.0;
     float globalLfoRandom = 0.0f;
+    float globalLfoRandomTarget = 0.0f;
     float globalLfoFadeGain = 0.0f;
     float globalLfoDelayRemaining = 0.0f;
     float globalLfoOutGain = 1.0f;
     bool globalLfoFadingOut = false;
+    float globalLfoRateScale = 1.0f;
 
     double globalLfo2Phase = 0.0;
     float globalLfo2Random = 0.0f;
+    float globalLfo2RandomTarget = 0.0f;
     float globalLfo2FadeGain = 0.0f;
     float globalLfo2DelayRemaining = 0.0f;
     float globalLfo2OutGain = 1.0f;
     bool globalLfo2FadingOut = false;
+    float globalLfo2RateScale = 1.0f;
 
     float modWheel = 0.0f;
     float aftertouch = 0.0f;
@@ -363,6 +496,10 @@ private:
     std::atomic<int> scopeWritePos{0};
     std::atomic<int> scopeVoice{-1};
     std::atomic<float> scopeFrequency{261.63f};
+    std::atomic<float> scopeLfo1Rate{1.0f};
+    std::atomic<float> scopeLfo2Rate{1.0f};
+    std::atomic<double> scopeLfoSampleRate{48000.0};
+    std::atomic<int> scopeLfoIndex{1};
     std::atomic<float> outputPeak{0.0f};
 
     juce::Random random;
@@ -396,7 +533,6 @@ private:
     float seqPhase = 0.0f;
     int seqIndex = 0;
     float seqValue = 0.0f;
-    float seqRateScale = 1.0f;
     float seqRangeOffset = 0.0f;
     float glideTimeScale = 1.0f;
 
