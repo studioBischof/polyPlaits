@@ -423,10 +423,10 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
                                               const UiNodeSpec&)
                                        {
                                            if (scope != nullptr)
-                                               scope->setBounds(r.getX() + 4, r.getY() + 4, r.getWidth() - 8, r.getHeight() - 8);
+                                               scope->setBounds(r.getX(), r.getY(), r.getWidth(), r.getHeight());
                                        });
     scopeSection->build(uiSectionFile("scope.json"), "scope", defaultScopeSection(162));
-    scopeSection->setTitleLineRightInset(114);
+    scopeSection->setTitleLineRightInset(100);
 
     filterModsSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     filterModsSection->build(uiSectionFile("filterMods.json"), "filterMods",

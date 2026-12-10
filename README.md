@@ -14,26 +14,32 @@ ladder, vintage ladder, OB-Xd 12/24 dB, HP and BP variants).
 - Model selection via dropdown or ◀ ▶ buttons
 - Harmonics, Timbre, Morph and Noise sliders, global tuning (±2 octaves) and
   fine tuning (±100 cents)
-- Scope with pre/post filter switch
+- Scope with PRE/POST/LFO switch; the LFO view follows the selected LFO tab
 
 **Filter**
-- K35 ladder, vintage ladder, OB-Xd 12/24 dB, HP and BP variants, each with its
-  own subtypes (saturation, bass compensation, slope)
+- K35 ladder, vintage ladder, OB-Xd 12/24 dB, diode ladder, HP, BP and notch
+  variants, each with its own subtypes (saturation, bass compensation, slope)
 - Cutoff, resonance and drive (pre-filter gain, up to +18 dB)
 - Filter modulation by envelope, LFO and velocity, plus keytracking
 
 **Envelopes**
-- Separate filter and amp ADSRs
-- Each envelope has its own mode (analog/digital, fast/slow)
+- Separate filter, amp and aux ADSRs (the aux envelope has its own
+  FILTER ENVELOPE / AUX ENVELOPE switch)
+- Each envelope has its own mode (analog/digital, fast/slow) and curve
+  buttons for attack, decay and release
+- Sustain levels in percent (0-100 %)
 
 **Modulation**
-- Two LFOs (LFO1/LFO2) with six shapes (sine, saw up/down, pulse, triangle,
-  random), free rate or host-synced divisions from 128/1 to 1/128, delay,
+- Two LFOs (LFO1/LFO2) with seven shapes (sine, saw up/down, pulse, triangle,
+  S&H, random smooth), a continuous curve for saw and triangle, free rate or
+  host-synced divisions from 128/1 to 1/128, delay,
   fade in/out, mono mode and a free-running mode
 - 5-slot modulation matrix (alphabetically sorted lists): mod wheel, velocity,
-  aftertouch, LFO1/LFO2, amp/filter envelope, random, sequencer and SeqT
-  step notes, routed to amp, filter, pitch, timbre, morph, detune and more
-- Step sequencer with SeqT note mode and optional host transport/BPM sync
+  aftertouch, LFO1/LFO2, amp/filter/aux envelope, random, sequencer and SeqT
+  step notes, routed to amp, filter, pitch, timbre, morph, detune, LFO rates
+  (LFOR1/LFOR2) and more
+- Step sequencer with SeqT note mode and optional host transport/BPM sync;
+  step values 0-100 %
 
 **Voices**
 - 1-24 voices, pan spread, voice phase, steal mode
@@ -42,8 +48,8 @@ ladder, vintage ladder, OB-Xd 12/24 dB, HP and BP variants).
 
 **Interface**
 - Three themes: light (Atari style, default), inverse and dark
-- Value display: hidden, while dragging or always — holding Shift or the right
-  mouse button always reveals the value
+- Value display: hidden or while dragging; holding Shift or the right mouse
+  button during a drag always reveals the value
 - Preset browser with save/save as, undo/redo, resizable UI with "Size" button
 - Scope with a random cursive welcome animation before the first note
 - Rescan and Open Folder live in the settings overlay under FOLDER
@@ -65,8 +71,9 @@ The layout is data driven: every section of the interface is described by one
 JSON file in `Documents\polyPlaits\ui` (for example `filter.json` or
 `macroOsc.json`). If a file is missing it is recreated from the built-in
 defaults on the next start; a section file with an older schema version is
-rewritten automatically. **Reload UI** in the GUI options re-reads the files
-without restarting the plugin.
+rewritten automatically. **Reload UI** in the GUI options re-reads
+`voices.json` without restarting the plugin; the other section files are
+applied on the next plugin load.
 
 Section files are plain layout data (order, heights, captions, parameter ids);
 the theme and the value-label mode belong to the plugin state and are not part

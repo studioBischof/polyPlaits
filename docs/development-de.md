@@ -1,9 +1,13 @@
 # polyPlaits
 
 VST3-Instrument auf Basis von Mutable Instruments **Plaits** mit
-Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.7.1**.
+Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.7.2**.
 
-## Änderungen 0.7 / 0.7.1
+## Änderungen 0.7 / 0.7.2
+
+- 0.7.2: Scope-Kopfzeile rechtsbündig bis an den Rahmen, Trennlinie länger
+  Richtung PRE; Aux-A/D/R und LFO2-Delay/Fade zeigen dieselben Einheiten
+  wie Filter/Amp bzw. LFO1; Dokumentation und Screenshots aktualisiert.
 
 - Build-Repos enthalten `shared/` als **Git-Subtree**; Klonen und ZIP-Download
   bauen ohne zusätzlichen Geschwisterordner (0.7.1).
@@ -67,8 +71,9 @@ Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.7.1**.
       Halbtönen (-24..+24), Default 0
 - [x] Fine Tuning: ±100 Cent (Default 0) zum Feinstimmen
       gegen andere Instrumente
-- [x] Latch/Kill unter den OSC-Reglern: gehaltene Noten werden gespeichert,
-      ein neuer Akkord nach vollständigem Loslassen ersetzt sie; Kill leert den Speicher
+- [x] Latch/Kill in der VOICE HOLD-Sektion (Spalte 5): gehaltene Noten werden
+      gespeichert, ein neuer Akkord nach vollständigem Loslassen ersetzt sie;
+      Kill leert den Speicher
 - [x] Modmatrix: 5 Slots; Sources AT, ENV A/F/ENV AUX, LFO1, LFO2, MODW,
       RAND, SEQ, SEQ T, VEL; Ziele u. a. Amp, Cutoff, Detune, Harmonics,
       LFOR1/LFOR2; alphabetisch sortierte Auswahllisten
@@ -102,11 +107,11 @@ Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.7.1**.
 - [x] Master Volume oben rechts in der Titelzeile
 - [x] Bipolare Regler (EG Amount, Velocity, Keytrack, LFO Amount,
       LFO > Amp, Mod-Matrix): Mittelmarkierung und Doppelklick = 0
-- [x] Pegelanzeige ganz rechts neben dem Master-Slider (immer grün,
-      grüner Querbalken hält Übersteuerung kurz fest)
-- [x] Beschriftungstexte linksbündig; ADSR-Buchstaben mittig über den Reglern,
-      ADSR-Werte 0-100 (Reglerposition), ADSR-Zeiten logarithmisch
-      3,9 ms - 32 s wie im Surge-Original
+- [x] Pegelanzeige ganz rechts neben dem Master-Slider (in Dark/Inverse
+      grün, in Atari grau; der Querbalken hält Übersteuerung kurz fest)
+- [x] Beschriftungstexte linksbündig; ADSR-Buchstaben mittig unter den Reglern,
+      A/D/R-Anzeige 0-100 (Reglerposition), Sustain in Prozent,
+      ADSR-Zeiten logarithmisch 3,9 ms - 32 s wie im Surge-Original
 - [x] Preset-System in der Titelzeile: Datei-Dropdown + Save/Save As;
       Rescan und Open Folder liegen im Settings-Overlay unter FOLDER
       (neues Preset mit Namensabfrage, Überschreiben mit Nachfrage)
@@ -158,7 +163,6 @@ Die kompilierten VST3-Plugins liegen im gemeinsamen Ordner `../VST3`.
 - `docs/editor-atari.png` — GUI-Vorschau Light
 - `docs/editor-inverse.png` — GUI-Vorschau Inverse
 - `docs/editor-large.png` — GUI-Vorschau (1400×800, skaliert)
-- `docs/polyplaits_render.wav` — C4, 2 s, Offline-Referenz
 - `build/MacroSixRender_artefacts/Release/MacroSixRender.exe` — rendert
   `polyplaits_render.wav` für Offline-Tests
 
@@ -203,14 +207,16 @@ Presets liegen als XML-Dateien in:
   Subtext passend zum gewählten Modell
   - Classic VA, Waveshaping, 2-Op FM, Formant, Harmonic, Wavetable, Chords,
     Speech, Swarm, Noise, Particle, String, Modal, Bass Drum, Snare, Hi-Hat
-- Harmonics, Timbre, Morph: 0–100 % (Default je 50 %), Modulationsziele
-  der Mod-Matrix
-- Cutoff, Resonance, Velocity, Pan Spread und LFO Fade werden auf einer
-  0-100-Skala angezeigt (Keytrack: -100…+100 %, Cutoff mit 2 Nachkommastellen)
+- Harmonics, Timbre, Morph: -1…+1 (Default 0), Modulationsziele
+  der Mod-Matrix; die Regler zeigen den Rohwert (-1,000…+1,000)
+- Cutoff, Resonance, Velocity und Pan Spread werden auf einer 0-100-Skala
+  angezeigt (Keytrack: -100…+100 %, Cutoff mit 2 Nachkommastellen);
+  LFO Delay/Fade in/out werden in Millisekunden angezeigt
 - LFO Rate: 0.010-50.000 Hz, Anzeige in Hz
-- Sequencer Rate: 0.100-50.000 Hz, Anzeige in Hz
+- Sequencer Rate: 0.100-50.000 Hz, Anzeige in Hz (wirksam auf 0,05-40 Hz begrenzt)
 - Sequencer-Schritte: 0-100 % (Default 50 %); getaktet über die Sequencer-Rate
-- Filtertyp: LP K35, LP Vintage Ladder, LP/HP/BP OB-Xd 12 dB oder LP OB-Xd 24 dB
+- Filtertyp: LP K35, LP Vintage Ladder, LP/HP/BP/N OB-Xd 12 dB,
+  LP OB-Xd 24 dB, LP Diode Ladder, HP K35
 - Drive (0-100): Pre-Filter-Gain bis +18 dB (wie "Drive" im Surge-VCF)
 - K35-Sättigung: No / Mild / Moderate / Heavy / Extreme (Default Moderate)
 - Vintage-Ladder-Compensation: Type 1-3 Compensated zuerst,
@@ -244,8 +250,8 @@ Presets liegen als XML-Dateien in:
 - Fine Tuning (Default 0, -100..+100 Cent)
 - Latch (Default aus): hält gespielte Noten; Kill löscht den Latch-Speicher;
   "Kill Latch" ist als Automation-Parameter verfügbar (steigende Flanke)
-- Modmatrix: 5 × Source (None/AT/ENV A/ENV F/ENV AUX/LFO1/LFO2/MODW/RAND/SEQ/
-  SEQ T/VEL), Destination (None/Amp/Cutoff/Detune/ENV A/ENV F/ENV AUX/Fine/
+- Modmatrix: 5 × Source (None/AT/ENV A/ENV AUX/ENV F/LFO1/LFO2/MODW/RAND/SEQ/
+  SEQ T/VEL), Destination (None/Amp/Cutoff/Detune/ENV A/ENV AUX/ENV F/Fine/
   Harmonics/LFOR1/LFOR2/Morph/Noise/Notes/Pan/Pitch/Range/Resonance/
   Timbre/Time/Trigger), Amount −100…+100 %, Mittelstellung bei 0 markiert;
   LFOR1/LFOR2 regeln die LFO-Rate über den vollen Parameterbereich
@@ -259,9 +265,9 @@ Presets liegen als XML-Dateien in:
   Rate an das Host-BPM; der Rate-Regler wird dann zur Division
   128/1…1/128 (langsam → schnell)
 - Trigger: löst bei steigender Modulationsflanke einen Oszillator-Retrigger aus
-- Scope: Umschalter PRE/POST/LFO (Default PRE), aktiver Teil grün;
-  Klick irgendwo ins Scope schaltet weiter; unter LFO wird der aktive
-  LFO1/LFO2-Tab angezeigt
+- Scope: Umschalter PRE/POST/LFO (Default PRE), aktiver Teil fett
+  hervorgehoben; Klick irgendwo ins Scope schaltet weiter; unter LFO wird
+  der aktive LFO1/LFO2-Tab angezeigt
 - Voices 1-24 (Default 12), Unison 1-8 (Default 1, auf Voices begrenzt),
   Detune 0-100 Cent (Default 0, als Spanne über den Unison-Stack);
   jede Note belegt so viele Stimmen, wie Unison angibt, der Pegel wird mit
@@ -271,10 +277,12 @@ Presets liegen als XML-Dateien in:
 - Velocity → Amp (-100…+100 %, Default +100 %): 0 % = aus,
   negativ = invertiert; 100 % = volle Velocity-Abhängigkeit
 - Filter Mode: Poly oder Paraphonic (gemeinsames Filter für alle Noten)
-- Envelope Mode: Analog Fast (Default), Digital Fast, Analog Slow, Digital Slow; Slow nutzt Surges Zwei-Minuten-Zeitbereich
+- Envelope Mode: Filter-, Amp- und Aux-Hüllkurve haben je einen eigenen Mode:
+  Analog Fast (Default), Digital Fast, Analog Slow, Digital Slow; Slow nutzt
+  Surges Zwei-Minuten-Zeitbereich
 - Master Volume oben rechts in der Titelzeile (Default -6 dB), Pegelanzeige
-  ganz rechts (immer grün; grüner Querbalken bei Übersteuerung), Pan Spread
-  (Default 0)
+  ganz rechts (in Dark/Inverse grün, in Atari grau; Querbalken bei
+  Übersteuerung), Pan Spread (Default 0)
 
 
 ## UI-Layout (JSON)
@@ -286,7 +294,8 @@ Jede Sektion des Interfaces wird aus einer JSON-Datei aufgebaut:
 ```
 
 Eine Datei pro Sektion: `voices`, `filter`, `filterEnv`, `auxEnv`, `ampEnv`,
-`lfo`, `lfo2`, `voiceHold`, `amp`, `macroOsc`, `modMatrix`, `scope`. Dazu kommt
+`glide`, `lfo`, `lfo2`, `voiceHold`, `amp`, `macroOsc`, `modMatrix`,
+`filterMods`, `scope`. Dazu kommt
 `settings.json` mit den Texten des Optionen-Dialogs (`title`, `theme`,
 `valueLabels`, `hint`, `atari`, `inverse`, `dark`, `hidden`, `dragging`,
 `folder`, `rescan`, `openFolder`, `reload`, `close`); fehlende Eintraege
@@ -297,7 +306,7 @@ Verhalten:
 - Fehlt eine Datei, wird sie beim Start aus der eingebauten Default-Spec
   geschrieben.
 - Dateien mit aelterer `version` (aktuell 41) werden ueberschrieben.
-- **Reload UI** im Optionen-Dialog liest die Dateien neu, ohne Neustart.
+- **Reload UI** im Optionen-Dialog liest `voices.json` neu, ohne Neustart.
 - Theme und Zahlenmodus gehoeren zum Plugin-State, nicht in die Sektionen.
 - Keine Style-Overrides: Schriftgroessen, Farben und Reglergroessen sind fest
   im Code (11 px fett fuer Titel, 13 px fuer Beschreibungen; Regler 47 px,
@@ -309,9 +318,8 @@ Verhalten:
 {
   "id": "filterMods",
   "title": "FILTER MODS",
-  "column": 2,
-  "height": 334,
-  "spaceAfterSectionTitle": 80,
+  "height": 302,
+  "spaceAfterSectionTitle": 32,
   "children": []
 }
 ```
@@ -335,13 +343,14 @@ aus der Datei kommen Hoehe, Titel und der Inhalt.
 | `knob` | `parameter`, `text` | einzelner Drehregler |
 | `knobRow` | `parameters`, `labels`, `height` | Reihe gleich breiter Regler |
 | `knobGrid` | `parameters`, `labels` | 2-spaltiges Raster |
-| `vSliderRow` | `parameters`, `labels` | vertikale Regler |
+| `vSliderRow` | `parameters`, `labels`, `curveParameters` | vertikale Regler; `curveParameters` (3) fügt Kurven-Schalter dazwischen ein |
+| `curveSwitch` | `parameter` | einzelner Kurven-Schalter |
 | `toggle` | `parameter`, `text` | Umschalter |
 | `choice` | `parameter`, `text`, `showTitle` | Dropdown |
 | `title` | `text`, `textFrom`, `componentId` | Titelzeile (11 px fett) |
 | `description` | `text`, `textFrom` | Beschreibung (13 px) |
 | `component` | `componentId` | im Code erzeugtes Widget |
-| `componentRow` | `componentId` | wie `component`, in einer Reihe |
+| `componentRow` | `parameters` | mehrere Komponenten in einer Reihe |
 | `custom` | `componentId` | kompletter Layout-Hook |
 
 Gemeinsame Felder: `height` (Hoehe des Knotens) und `spaceBefore` (Abstand zum
@@ -351,7 +360,7 @@ Vorgaenger).
 ueber `resolveText` auf:
 
 - `model.description`
-- `model.harmonics`, `model.timbre`, `model.color`, `model.morph`
+- `model.harmonics`, `model.timbre`, `model.morph`
 
 Beim Modellwechsel ruft der Editor `refreshTexts()` der Sektion auf.
 
@@ -360,6 +369,7 @@ Beim Modellwechsel ruft der Editor `refreshTexts()` der Sektion auf.
 | Hook | Bedeutung |
 |---|---|
 | `modelRow` | Modelldropdown und Pfeile (Macro OSC) |
+| `glideRow` | Glide-/Always-Schalter und Time-Regler |
 | `modMatrix` | Tabelle mit fünf Zeilen; Spaltenkoepfe aus `labels` |
 | `scope` | Zeichenflaeche |
 
@@ -385,7 +395,8 @@ wird per `git subtree pull` aktualisiert.
 ## Lizenz
 
 Plaits/stmlib: MIT. sst-filters/Surge: GPL-3.0. JUCE: AGPL.
-Das Gesamtprojekt ist damit **GPL-3.0**; Quellcode muss verfügbar bleiben.
+Das Gesamtprojekt steht unter der **GNU Affero GPL v3 (AGPL-3.0)**; der
+Quellcode muss verfügbar bleiben.
 
 Die Modell- und Reglerbeschreibungen orientieren sich am Plaits-Manual von
 Mutable Instruments (CC BY-SA 4.0).
