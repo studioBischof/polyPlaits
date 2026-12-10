@@ -71,20 +71,36 @@ private:
     juce::String lastPresetProperty;
     int presetLoadGeneration = 0;
     MacroSixChoice* modelChoice = nullptr;
+    juce::TextButton lfoFreeButton{ "Free" };
     juce::TextButton lfoModeButton{ "Mono LFO" };
     juce::TextButton lfoSyncButton{ "Synced" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
+        lfoFreeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
         lfoModeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
         lfoSyncAttachment;
     std::unique_ptr<MacroSixKnob> lfoDivisionKnob;
     bool lastLfoSync = false;
+    juce::TextButton lfo2FreeButton{ "Free" };
+    juce::TextButton lfo2ModeButton{ "Mono LFO" };
+    juce::TextButton lfo2SyncButton{ "Synced" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
+        lfo2FreeAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
+        lfo2ModeAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
+        lfo2SyncAttachment;
+    std::unique_ptr<MacroSixKnob> lfo2DivisionKnob;
+    bool lastLfo2Sync = false;
+    SectionTitleSwitch lfoTitleSwitch;
+    int lfoPanelMode = 0;
+    void setLfoPanelMode(int mode, bool store);
     juce::TextButton prevModelButton{ "<" };
     juce::TextButton nextModelButton{ ">" };
     FilterSubtypeChoice* filterSubtypeControl = nullptr;
     int lastFilterType = -1;
     juce::ComboBox presetBox;
-    juce::TextButton presetRescanButton{ "Rescan" };
     juce::TextButton prevPresetButton{ "<" };
     juce::TextButton nextPresetButton{ ">" };
     juce::TextButton presetSaveButton{ "Save" };
@@ -147,6 +163,7 @@ private:
     std::unique_ptr<UiSectionBuilder> voiceHoldSection;
     std::unique_ptr<UiSectionBuilder> ampSection;
     std::unique_ptr<UiSectionBuilder> lfoSection;
+    std::unique_ptr<UiSectionBuilder> lfo2Section;
     std::unique_ptr<UiSectionBuilder> macroOscSection;
     std::unique_ptr<UiSectionBuilder> modMatrixSection;
     std::unique_ptr<UiSectionBuilder> scopeSection;
@@ -160,6 +177,10 @@ private:
     std::unique_ptr<SeqFaderStrip> seqStrip;
     std::unique_ptr<MacroSixKnob> seqRangeKnob;
     std::unique_ptr<MacroSixKnob> seqRateKnob;
+    std::unique_ptr<MacroSixKnob> seqDivisionKnob;
+    MacroSixPushButton seqSyncButton{ "Sync" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
+        seqSyncAttachment;
     int seqPanelMode = 0;
     void setSeqPanelMode(int mode, bool store);
     void layoutGlideRow(juce::Rectangle<int> frame);

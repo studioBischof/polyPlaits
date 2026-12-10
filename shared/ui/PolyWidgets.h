@@ -52,6 +52,13 @@ public:
         repaint();
     }
 
+    // Stops the title rule before a right-aligned title accessory.
+    void setTitleLineRightInset(int inset)
+    {
+        titleLineRightInset = inset;
+        repaint();
+    }
+
     void paint(juce::Graphics& g) override
     {
         const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
@@ -75,7 +82,8 @@ public:
         const float textWidth =
             juce::GlyphArrangement::getStringWidth(titleFont, title);
         const float lineStart = (float)titleInset + textWidth + 8.0f;
-        const float lineEnd = (float)getWidth() - (float)titleInset;
+        const float lineEnd =
+            (float)getWidth() - (float)titleInset - (float)titleLineRightInset;
 
         if (lineEnd > lineStart)
         {
@@ -87,6 +95,7 @@ public:
 
 private:
     juce::String title;
+    int titleLineRightInset = 0;
 };
 
 class MacroSixKnob : public juce::Component
@@ -182,7 +191,7 @@ public:
                 decimals = 0;
             }
             else if (paramID == "cutoff" || paramID == "resonance"
-                     || paramID == "spread" || paramID == "lfoRate")
+                     || paramID == "spread")
             {
                 slider.setNormalisedDisplay(true);
                 slider.setPercentDecimals(paramID == "cutoff" ? 2 : 1);
@@ -250,6 +259,15 @@ public:
         }
 
         addAndMakeVisible(slider);
+
+        centreValueLabel.setJustificationType(juce::Justification::centred);
+        centreValueLabel.setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::bold)));
+        centreValueLabel.setColour(juce::Label::textColourId, text);
+        centreValueLabel.setInterceptsMouseClicks(false, false);
+        centreValueLabel.setBorderSize(juce::BorderSize<int>(0));
+        centreValueLabel.setVisible(false);
+        addAndMakeVisible(centreValueLabel);
+
         slider.setDisplayDecimals(decimals);
         attachment =
             std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
@@ -272,9 +290,14 @@ public:
         };
         slider.onValueChange = [this]
         {
+            updateCentreValue();
+
             if (dragging)
                 updateLabelText();
         };
+
+        // Voices and Unison keep their current value visible inside the knob.
+        setCentreValueVisible(paramID == "voiceCount" || paramID == "unison");
         slider.onRightMouse = [this](bool down)
         {
             rightShowing = down;
@@ -393,6 +416,27 @@ public:
         updateLabelText();
     }
 
+    // Shows the current value permanently inside a rotary knob.
+    void setCentreValueVisible(bool shouldShow)
+    {
+        centreValueVisible = shouldShow;
+        centreValueLabel.setVisible(shouldShow);
+        updateCentreValue();
+        resized();
+    }
+
+    // Dim the centre value, e.g. when Unison is limited by the voice count.
+    void setCentreValueDimmed(bool shouldDim)
+    {
+        if (centreValueDimmed == shouldDim)
+            return;
+
+        centreValueDimmed = shouldDim;
+        centreValueLabel.getProperties().set("polyCentreDimmed", shouldDim);
+        centreValueLabel.setColour(juce::Label::textColourId,
+                                   shouldDim ? dimText.brighter(0.5f) : text);
+    }
+
     // Horizontal/vertical sliders: no permanent value box, instead the value
     // appears centred underneath while dragging.
     void setValueBelow(bool shouldShow)
@@ -472,18 +516,34 @@ public:
             slider.setBounds(r.removeFromTop(30));
         }
 
+        if (centreValueVisible)
+        {
+            auto valueBounds = slider.getBounds().withSizeKeepingCentre(36, 16);
+            valueBounds.translate(0, -1);
+            centreValueLabel.setBounds(valueBounds);
+        }
+
         label.setBounds(labelArea);
         valueLabel.setBounds(valueArea);
     }
 
 private:
+    void updateCentreValue()
+    {
+        if (! centreValueVisible)
+            return;
+
+        centreValueLabel.setText(slider.getTextFromValue(slider.getValue()),
+                                 juce::dontSendNotification);
+    }
+
     void updateLabelText()
     {
         const auto valueText = slider.getTextFromValue(slider.getValue());
         const bool shiftDown =
             juce::ModifierKeys::getCurrentModifiers().isShiftDown();
         const bool showValue =
-            valueInLabel
+            valueInLabel && !centreValueVisible
             && ((dragging && (valuesEnabled || shiftDown)) || rightShowing);
 
         if (valueBelow)
@@ -511,6 +571,7 @@ private:
 
     juce::Label label;
     juce::Label valueLabel;
+    juce::Label centreValueLabel;
     MacroSixSlider slider;
     MacroSixKnobStyle style;
     juce::String titleText;
@@ -521,6 +582,8 @@ private:
     bool dragging = false;
     bool rightShowing = false;
     bool showLabel = true;
+    bool centreValueVisible = false;
+    bool centreValueDimmed = false;
     RotaryAlign rotaryAlign = RotaryAlign::Centre;
     juce::Justification captionJustification = juce::Justification::centred;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
@@ -850,7 +913,8 @@ public:
 
         g.setFont(font);
         g.setColour(flashing ? polytheme::background : polytheme::text);
-        g.drawText(getButtonText(), r, juce::Justification::centred);
+        g.drawFittedText(getButtonText(), r.reduced(2, 0),
+                         juce::Justification::centred, 1, 0.7f);
 
         if (on)
         {
@@ -984,6 +1048,9 @@ struct GuiSettingsTexts
     juce::String dark        { "Dark" };
     juce::String hidden      { "Hidden" };
     juce::String dragging    { "While Dragging" };
+    juce::String folder      { "FOLDER" };
+    juce::String rescan      { "Rescan" };
+    juce::String openFolder  { "Open Folder" };
     juce::String reload      { "Reload UI" };
     juce::String close       { "Close" };
 };
@@ -1001,6 +1068,9 @@ inline juce::String guiSettingsTextsToJson(const GuiSettingsTexts& t)
     root->setProperty("dark", t.dark);
     root->setProperty("hidden", t.hidden);
     root->setProperty("dragging", t.dragging);
+    root->setProperty("folder", t.folder);
+    root->setProperty("rescan", t.rescan);
+    root->setProperty("openFolder", t.openFolder);
     root->setProperty("reload", t.reload);
     root->setProperty("close", t.close);
     return juce::JSON::toString(juce::var(root), true);
@@ -1039,6 +1109,9 @@ inline GuiSettingsTexts loadGuiSettingsTexts(const juce::File& file,
         take("dark", texts.dark);
         take("hidden", texts.hidden);
         take("dragging", texts.dragging);
+        take("folder", texts.folder);
+        take("rescan", texts.rescan);
+        take("openFolder", texts.openFolder);
         take("reload", texts.reload);
         take("close", texts.close);
     }
@@ -1063,6 +1136,10 @@ public:
         numbersCaption.setText(texts.valueLabels, juce::dontSendNotification);
         styleCaptionLabel(numbersCaption);
         addAndMakeVisible(numbersCaption);
+
+        folderCaption.setText(texts.folder, juce::dontSendNotification);
+        styleCaptionLabel(folderCaption);
+        addAndMakeVisible(folderCaption);
 
         hintLabel.setText(texts.hint, juce::dontSendNotification);
         hintLabel.setFont(juce::Font(juce::FontOptions(13.0f)));
@@ -1089,7 +1166,14 @@ public:
         setup(darkButton, texts.dark);
         setup(hideButton, texts.hidden);
         setup(dragButton, texts.dragging);
+        setup(rescanButton, texts.rescan);
+        setup(openFolderButton, texts.openFolder);
         setup(closeButton, texts.close);
+
+        rescanButton.setTooltip("Reload the preset folder");
+        openFolderButton.setTooltip("Show the preset folder in the file browser");
+        rescanButton.onClick = [this] { if (onRescan) onRescan(); };
+        openFolderButton.onClick = [this] { if (onOpenFolder) onOpenFolder(); };
 
         reloadButton.setButtonText(texts.reload);
 
@@ -1133,6 +1217,8 @@ public:
     std::function<void(int)> onNumbersModeSelected;
     std::function<void()> onClose;
     std::function<void()> onReloadUi;
+    std::function<void()> onRescan;
+    std::function<void()> onOpenFolder;
 
     void setReloadVisible(bool shouldBeVisible)
     {
@@ -1219,6 +1305,16 @@ public:
         panel.removeFromTop(14);
         hintLabel.setBounds(panel.removeFromTop(18));
 
+        panel.removeFromTop(16);
+        folderCaption.setBounds(panel.removeFromTop(14));
+        panel.removeFromTop(8);
+
+        auto folderRow = panel.removeFromTop(30);
+        const int folderWidth = (folderRow.getWidth() - gap) / 2;
+        rescanButton.setBounds(folderRow.removeFromLeft(folderWidth));
+        folderRow.removeFromLeft(gap);
+        openFolderButton.setBounds(folderRow);
+
         // Footer pinned to the bottom with generous spacing.
         auto closeRow = panel.removeFromBottom(30);
         closeButton.setBounds(closeRow.removeFromRight(120));
@@ -1243,17 +1339,20 @@ private:
     {
         return getLocalBounds().withSizeKeepingCentre(
             juce::jmax(360, juce::jmin(520, getWidth() - 48)),
-            juce::jmax(260, juce::jmin(380, getHeight() - 48)));
+            juce::jmax(300, juce::jmin(460, getHeight() - 48)));
     }
 
     juce::Label title;
     juce::Label themeCaption;
     juce::Label numbersCaption;
+    juce::Label folderCaption;
     juce::TextButton darkButton;
     juce::TextButton atariButton;
     juce::TextButton inverseButton;
     juce::TextButton hideButton;
     juce::TextButton dragButton;
+    juce::TextButton rescanButton;
+    juce::TextButton openFolderButton;
     juce::TextButton closeButton;
     GuiSettingsTexts texts;
     MacroSixPushButton reloadButton { "Reload UI" };

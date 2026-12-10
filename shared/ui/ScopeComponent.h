@@ -4,6 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <array>
+#include <cmath>
 
 #include "../UiTheme.h"
 
@@ -97,7 +98,7 @@ public:
     void resized() override
     {
         if (framed)
-            pathSwitch.setBounds(getWidth() - 72, 0, 70, 18);
+            pathSwitch.setBounds(getWidth() - 70, 4, 70, 16);
         else
             pathSwitch.setBounds(getWidth() - 74, 3, 70, 18);
     }
@@ -113,6 +114,17 @@ public:
 
     void paint(juce::Graphics& g) override
     {
+        // A note ends the greeting immediately, even while the displayed
+        // signal is still silent (for example behind a slow filter envelope).
+        const auto noteOns = processor.getNoteOnCount();
+
+        if (noteOns != lastNoteOnCount)
+        {
+            lastNoteOnCount = noteOns;
+            hasSound = true;
+            finishWelcome();
+        }
+
         auto r = getLocalBounds().toFloat();
 
         if (!framed)
@@ -128,6 +140,10 @@ public:
         }
 
         auto plot = framed ? r.reduced(6.0f, 8.0f) : r.reduced(6.0f, 22.0f);
+
+        // Leave a header strip for PRE/POST above the waveform.
+        if (framed)
+            plot.removeFromTop(18.0f);
 
         const double sampleRate = processor.getScopeSampleRate();
         const float frequency = juce::jmax(20.0f, processor.getScopeFrequency());
@@ -257,29 +273,58 @@ private:
         if (welcomeStartMs <= 0.0)
             welcomeStartMs = juce::Time::getMillisecondCounterHiRes();
 
-        if (! welcomeActive)
+        if (welcomeWord.isEmpty())
         {
-            welcomeActive = true;
-            startTimerHz(60);
+            static const juce::StringArray words{
+                "HELLO", "HALLO", "HOLA", "CIAO",
+                juce::String::fromUTF8("OL\xC3\x81"), "HEJ",
+                "BONJOUR", "SALUT", "AHOJ", "HEI",
+                juce::String::fromUTF8("CZE\xC5\x9A\xC4\x86"), "MERHABA"
+            };
+
+            const auto word =
+                words[juce::Random::getSystemRandom().nextInt(words.size())];
+            juce::String spaced;
+
+            for (int i = 0; i < word.length(); ++i)
+            {
+                if (i > 0)
+                    spaced += " ";
+
+                spaced += juce::String::charToString(word[i]);
+            }
+
+            welcomeWord = spaced;
         }
 
-        // Draw the word once at a reference size and scale it to almost the full
-        // height of the plot, so it works for every window size.
-        juce::GlyphArrangement glyphs;
-        glyphs.addLineOfText(juce::Font(juce::FontOptions(100.0f, juce::Font::bold)),
-                             "H E L L O", 0.0f, 0.0f);
+        welcomeActive = true;
 
-        juce::Path path;
-        glyphs.createPath(path);
+        // Build the glyph outline once per plot height instead of every frame.
+        if (welcomeGlyphPath.isEmpty()
+            || std::abs(welcomeGlyphHeight - plot.getHeight()) > 0.5f)
+        {
+            juce::GlyphArrangement glyphs;
+            glyphs.addLineOfText(
+                juce::Font(juce::FontOptions(
+                    100.0f, juce::Font::bold | juce::Font::italic)),
+                welcomeWord, 0.0f, 0.0f);
 
-        auto bounds = path.getBounds();
+            juce::Path path;
+            glyphs.createPath(path);
 
-        if (bounds.getWidth() <= 0.0f || bounds.getHeight() <= 0.0f)
-            return;
+            const auto bounds = path.getBounds();
 
-        path.applyTransform(
-            juce::AffineTransform::scale(plot.getHeight() * 0.84f / bounds.getHeight()));
-        bounds = path.getBounds();
+            if (bounds.getWidth() <= 0.0f || bounds.getHeight() <= 0.0f)
+                return;
+
+            path.applyTransform(juce::AffineTransform::scale(
+                plot.getHeight() * 0.84f / bounds.getHeight()));
+
+            welcomeGlyphPath = std::move(path);
+            welcomeGlyphHeight = plot.getHeight();
+        }
+
+        const auto bounds = welcomeGlyphPath.getBounds();
 
         // One pass takes about 3 s, after a 3 s pause.
         constexpr double delayMs = 3000.0;
@@ -290,10 +335,7 @@ private:
                                - welcomeStartMs - delayMs;
 
         if (elapsed <= 0.0)
-        {
-            repaint();
             return;
-        }
 
         const float x = plot.getRight() + 20.0f
                         - (float)(elapsed * (double)cycle / passMs);
@@ -307,13 +349,13 @@ private:
         }
 
         // A little below the centre so the letters keep clear of PRE/POST.
-        path.applyTransform(juce::AffineTransform::translation(
-            x - bounds.getX(), plot.getCentreY() + 6.0f - bounds.getCentreY()));
+        const auto transform = juce::AffineTransform::translation(
+            x - bounds.getX(), plot.getCentreY() + 6.0f - bounds.getCentreY());
 
         juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(plot.toNearestInt());
         g.setColour(accent);
-        g.strokePath(path, juce::PathStrokeType(1.2f));
+        g.strokePath(welcomeGlyphPath, juce::PathStrokeType(1.2f), transform);
     }
 
     void finishWelcome()
@@ -323,7 +365,6 @@ private:
 
         welcomeActive = false;
         welcomeDone = true;
-        startTimerHz(30);
     }
 
     void timerCallback() override
@@ -339,6 +380,10 @@ private:
     bool welcomeDone = false;
     bool welcomeActive = false;
     double welcomeStartMs = 0.0;
+    juce::uint32 lastNoteOnCount = 0;
+    juce::String welcomeWord;
+    juce::Path welcomeGlyphPath;
+    float welcomeGlyphHeight = -1.0f;
 };
 
 } // namespace polyui

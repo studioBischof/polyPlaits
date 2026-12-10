@@ -174,6 +174,13 @@ public:
 
     int readScopeSamples(float* dest, int maxSamples) const;
 
+    // Lets the scope end its greeting as soon as a note arrives, even if the
+    // displayed (e.g. post-filter) signal is still silent.
+    juce::uint32 getNoteOnCount() const noexcept
+    {
+        return noteOnCount.load(std::memory_order_relaxed);
+    }
+
     // Current step of the built-in sequencer (for the running light).
     int getSeqStep() const noexcept { return seqIndex; }
     double getScopeSampleRate() const { return currentSampleRate; }
@@ -187,7 +194,7 @@ public:
     bool hostStateRestored = false;
 
 private:
-    static constexpr int kMaxVoices = 12;
+    static constexpr int kMaxVoices = 24;
     static constexpr int kPlaitsBlock = 24;
     static constexpr int kPlaitsRamSize = 16384;
     static constexpr int kRingSize = 32768;
@@ -224,6 +231,13 @@ private:
         float stealFadeDelta = 0.0f;
         int pendingNote = -1;
         float pendingVelocity = 0.0f;
+        // Position of this voice inside its unison stack: -1 … +1. 0 for a
+        // single voice, so detune and unison pan stay neutral without unison.
+        float unisonPos = 0.0f;
+        float pendingUnisonPos = 0.0f;
+        // 1/sqrt(unison) so a stack keeps roughly the level of one voice.
+        float unisonGain = 1.0f;
+        float pendingUnisonGain = 1.0f;
         bool filterNeedsCoeffs = false;
         float noteFadeGain = 1.0f;
         float noteFadeDelta = 0.0f;
@@ -247,11 +261,22 @@ private:
         float lfoRandomValue = 0.0f;
         float random1Value = 0.0f;
         float lfoFadeInc = 0.0f;
+
+        double lfo2Phase = 0.0;
+        double lfo2PhaseInc = 0.0;
+        float lfo2FadeGain = 0.0f;
+        float lfo2DelayRemaining = 0.0f;
+        float lfo2OutGain = 1.0f;
+        bool lfo2FadingOut = false;
+        float lfo2RandomValue = 0.0f;
+        float lfo2FadeInc = 0.0f;
+
         float panMod = 0.0f;
         float ampGain = 1.0f;
 
         // Depth of the modulation sources themselves (0..2, 1 = normal).
         float lfoStrength = 1.0f;
+        float lfo2Strength = 1.0f;
         float envAStrength = 1.0f;
         float envFStrength = 1.0f;
 
@@ -280,6 +305,7 @@ private:
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> velocitySmooth;
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterNoteSmooth;
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> lfoAmpSmooth;
+        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> lfo2AmpSmooth;
         bool filterSmoothInitialized = false;
 
         Voice()
@@ -320,10 +346,19 @@ private:
     float globalLfoDelayRemaining = 0.0f;
     float globalLfoOutGain = 1.0f;
     bool globalLfoFadingOut = false;
+
+    double globalLfo2Phase = 0.0;
+    float globalLfo2Random = 0.0f;
+    float globalLfo2FadeGain = 0.0f;
+    float globalLfo2DelayRemaining = 0.0f;
+    float globalLfo2OutGain = 1.0f;
+    bool globalLfo2FadingOut = false;
+
     float modWheel = 0.0f;
     float aftertouch = 0.0f;
 
     static constexpr int kScopeBufferSize = 32768;
+    std::atomic<juce::uint32> noteOnCount{0};
     std::array<float, kScopeBufferSize> scopeBuffer{};
     std::atomic<int> scopeWritePos{0};
     std::atomic<int> scopeVoice{-1};
@@ -346,13 +381,14 @@ private:
     void releaseVoicesForNote(int midiNote);
     void releaseSustainedNotes();
     void startVoiceNow(Voice& v, int midiNote, float velocity, bool fadeIn = false,
-                       int fillSamples = 0);
+                       int fillSamples = 0, float unisonPos = 0.0f,
+                       int glideFromNote = -1, float unisonGain = 1.0f);
     void renderPlaitsBlock(Voice& v);
     int availableSamples(const Voice& v) const;
     float readResampled(Voice& v);
     void resetFilter(Voice& v);
     void resetParaphonicFilter();
-    void startGlide(Voice& v, int midiNote);
+    void startGlide(Voice& v, int midiNote, int fromNote = -1);
     int lastGlideNote = 60;
     bool legatoGlideAvailable = false;
 
@@ -363,4 +399,14 @@ private:
     float seqRateScale = 1.0f;
     float seqRangeOffset = 0.0f;
     float glideTimeScale = 1.0f;
+
+    // SEQ T: the sequencer sends notes of its own. The last played key is the
+    // root, so the sequence transposes while playing.
+    int seqRootNote = 60;
+    int seqNote = -1;
+    bool seqNoteActive = false;
+    bool seqNoteModeActive = false;
+    bool seqPendingNoteValid = false;
+    int seqPendingNote = 60;
+    bool lastTransportPlaying = false;
 };

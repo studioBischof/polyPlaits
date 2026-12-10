@@ -11,7 +11,7 @@ namespace polyui
 {
 
 // Bumped whenever the section schema changes in a breaking way.
-inline constexpr int uiSchemaVersion = 27;
+inline constexpr int uiSchemaVersion = 33;
 
 // Vocabulary
 //   section -> "title"    : the heading inside the section frame
@@ -47,7 +47,7 @@ inline UiSectionSpec defaultVoicesSection()
     UiSectionSpec s;
     s.id = "voices";
     s.title = "VOICES";
-    s.height = 222;
+    s.height = 286;
     s.spaceAfterSectionTitle = 30;
 
     auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
@@ -63,17 +63,10 @@ inline UiSectionSpec defaultVoicesSection()
     }
     {
         UiNodeSpec n;
-        n.type = "title";
-        n.text = "STEAL MODE FILTER+AMP";
-        n.height = 18;
-        n.spaceBefore = 18;
-        add(n);
-    }
-    {
-        UiNodeSpec n;
-        n.type = "toggle";
-        n.parameter = "stealMode";
-        n.height = 28;
+        n.type = "knobRow";
+        n.parameters = { "unison", "detune" };
+        n.labels = { "Unison", "Detune" };
+        n.height = 64;
         n.spaceBefore = 0;
         add(n);
     }
@@ -82,13 +75,29 @@ inline UiSectionSpec defaultVoicesSection()
         n.type = "title";
         n.text = "VOICE PHASE";
         n.height = 18;
-        n.spaceBefore = 6;
+        n.spaceBefore = 18;
         add(n);
     }
     {
         UiNodeSpec n;
         n.type = "toggle";
         n.parameter = "oscTrigger";
+        n.height = 28;
+        n.spaceBefore = 0;
+        add(n);
+    }
+    {
+        UiNodeSpec n;
+        n.type = "title";
+        n.text = "STEAL MODE FILTER+AMP";
+        n.height = 18;
+        n.spaceBefore = 6;
+        add(n);
+    }
+    {
+        UiNodeSpec n;
+        n.type = "toggle";
+        n.parameter = "stealMode";
         n.height = 28;
         n.spaceBefore = 0;
         add(n);
@@ -220,30 +229,23 @@ inline UiSectionSpec defaultVoiceHoldSection()
     return s;
 }
 
-inline UiSectionSpec defaultAmpSection(int height = 174)
+inline UiSectionSpec defaultAmpSection(int height = 130)
 {
     UiSectionSpec s;
     s.id = "amp";
     s.title = "AMP";
-    s.height = height > 0 ? height : 174;
+    s.height = height > 0 ? height : 130;
     s.spaceAfterSectionTitle = 24;
 
+    // All three fit in one row (3 × 66 px).
     UiNodeSpec n;
     n.type = "knobRow";
-    n.parameters = { "velocityToAmp", "lfoToAmp" };
-    n.labels = { "Vel > Amp", "LFO > Amp" };
+    n.parameters = { "velocityToAmp", "lfoToAmp", "pan" };
+    n.labels = { "Vel > Amp", "LFO1 > Amp", "Pan" };
     n.height = 64;
     n.spaceBefore = 0;
     s.children.push_back(n);
 
-    // Moves the whole voice mix left or right.
-    UiNodeSpec pan;
-    pan.type = "knobRow";
-    pan.parameters = { "pan" };
-    pan.labels = { "Pan" };
-    pan.height = 64;
-    pan.spaceBefore = 18;
-    s.children.push_back(pan);
     return s;
 }
 
@@ -251,7 +253,7 @@ inline UiSectionSpec defaultLfoSection()
 {
     UiSectionSpec s;
     s.id = "lfo";
-    s.title = "LFO CONFIG";
+    s.title = "";
     s.height = 272;
     s.spaceAfterSectionTitle = 22;
 
@@ -259,12 +261,36 @@ inline UiSectionSpec defaultLfoSection()
 
     { UiNodeSpec n; n.type = "choice"; n.parameter = "lfoShape"; n.text = "Shape";
       n.showTitle = true; n.height = 46; n.spaceBefore = 0; add(n); }
-    { UiNodeSpec n; n.type = "componentRow"; n.parameters = { "lfoModeButton", "lfoSyncButton" };
+    { UiNodeSpec n; n.type = "componentRow";
+      n.parameters = { "lfoModeButton", "lfoSyncButton", "lfoFreeButton" };
       n.height = 28; n.spaceBefore = 4; add(n); }
     { UiNodeSpec n; n.type = "knobRow"; n.parameters = { "lfoRate", "lfoDelay" };
-      n.labels = { "LFO Rate", "LFO Delay" }; n.height = 64; n.spaceBefore = 20; add(n); }
+      n.labels = { "LFO1 Rate", "LFO1 Delay" }; n.height = 64; n.spaceBefore = 20; add(n); }
     { UiNodeSpec n; n.type = "knobRow"; n.parameters = { "lfoFade", "lfoFadeOut" };
-      n.labels = { "LFO Fade In", "LFO Fade Out" }; n.height = 64; n.spaceBefore = 8; add(n); }
+      n.labels = { "LFO1 Fade In", "LFO1 Fade Out" }; n.height = 64; n.spaceBefore = 8; add(n); }
+
+    return s;
+}
+
+inline UiSectionSpec defaultLfo2Section()
+{
+    UiSectionSpec s;
+    s.id = "lfo2";
+    s.title = "";
+    s.height = 272;
+    s.spaceAfterSectionTitle = 22;
+
+    auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
+
+    { UiNodeSpec n; n.type = "choice"; n.parameter = "lfo2Shape"; n.text = "Shape";
+      n.showTitle = true; n.height = 46; n.spaceBefore = 0; add(n); }
+    { UiNodeSpec n; n.type = "componentRow";
+      n.parameters = { "lfo2ModeButton", "lfo2SyncButton", "lfo2FreeButton" };
+      n.height = 28; n.spaceBefore = 4; add(n); }
+    { UiNodeSpec n; n.type = "knobRow"; n.parameters = { "lfo2Rate", "lfo2Delay" };
+      n.labels = { "LFO2 Rate", "LFO2 Delay" }; n.height = 64; n.spaceBefore = 20; add(n); }
+    { UiNodeSpec n; n.type = "knobRow"; n.parameters = { "lfo2Fade", "lfo2FadeOut" };
+      n.labels = { "LFO2 Fade In", "LFO2 Fade Out" }; n.height = 64; n.spaceBefore = 8; add(n); }
 
     return s;
 }
@@ -341,19 +367,19 @@ inline UiSectionSpec defaultFilterModsSection(int height = 0)
     {
         UiNodeSpec n;
         n.type = "knobRow";
-        n.parameters = { "keytrack", "filterEnvAmount" };
-        n.labels = { "Keytrack", "EG Amount" };
+        n.parameters = { "filterEnvAmount", "lfoAmount" };
+        n.labels = { "EG Amount", "LFO1 Amount" };
         n.height = 64;
-        n.spaceBefore = 52;
+        n.spaceBefore = 24;
         s.children.push_back(n);
     }
     {
         UiNodeSpec n;
         n.type = "knobRow";
-        n.parameters = { "lfoAmount", "velocityToCutoff" };
-        n.labels = { "LFO Amount", "Velocity Amount" };
+        n.parameters = { "velocityToCutoff", "keytrack" };
+        n.labels = { "Velocity Amount", "Keytrack" };
         n.height = 64;
-        n.spaceBefore = 56;
+        n.spaceBefore = 12;
         s.children.push_back(n);
     }
 

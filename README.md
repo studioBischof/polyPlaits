@@ -27,21 +27,26 @@ ladder, vintage ladder, OB-Xd 12/24 dB, HP and BP variants).
 - Each envelope has its own mode (analog/digital, fast/slow)
 
 **Modulation**
-- LFO with six shapes (sine, saw up/down, pulse, triangle, random), free rate or
-  host-synced divisions from 1/128 to 128/1, delay, fade in/out and mono mode
-- 4-slot modulation matrix: mod wheel, velocity, aftertouch, LFO, amp envelope,
-  filter envelope, random → harmonics, timbre, morph, cutoff, resonance, pan,
-  pitch, amp, FM, mod, coarse, fine, trigger, noise
+- Two LFOs (LFO1/LFO2) with six shapes (sine, saw up/down, pulse, triangle,
+  random), free rate or host-synced divisions from 128/1 to 1/128, delay,
+  fade in/out, mono mode and a free-running mode
+- 5-slot modulation matrix (alphabetically sorted lists): mod wheel, velocity,
+  aftertouch, LFO1/LFO2, amp/filter envelope, random, sequencer and SeqT
+  step notes, routed to amp, filter, pitch, timbre, morph, detune and more
+- Step sequencer with SeqT note mode and optional host transport/BPM sync
 
 **Voices**
-- 1–12 voices, pan spread, voice phase, steal mode
+- 1-24 voices, pan spread, voice phase, steal mode
+- Unison 1-8 with up to 100 cents detune, spread across the stereo field
 - Latch and Kill for held notes
 
 **Interface**
 - Three themes: light (Atari style, default), inverse and dark
 - Value display: hidden, while dragging or always — holding Shift or the right
   mouse button always reveals the value
-- Preset browser with save/save as, undo/redo, resizable UI with “Size” button
+- Preset browser with save/save as, undo/redo, resizable UI with "Size" button
+- Scope with a random cursive welcome animation before the first note
+- Rescan and Open Folder live in the settings overlay under FOLDER
 
 ## Installation
 

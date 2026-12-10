@@ -140,7 +140,8 @@ public:
             // as its caption needs.
             if (node.type == "knobRow" && comps.size() > 1)
             {
-                constexpr int innerGap = 6;
+                // Three knobs get 66 px each in the 200 px content area.
+                const int innerGap = comps.size() == 3 ? 1 : 6;
                 const int count = (int) comps.size();
                 const int itemWidth = (width - innerGap * (count - 1)) / count;
 
@@ -217,6 +218,21 @@ public:
 
         for (auto& entry : dynamicTexts)
             entry.setter(resolveText(entry.source));
+    }
+
+    void setTitleLineRightInset(int inset)
+    {
+        if (frameComponent != nullptr)
+            frameComponent->setTitleLineRightInset(inset);
+    }
+
+    void setVisible(bool shouldBeVisible)
+    {
+        if (frameComponent != nullptr)
+            frameComponent->setVisible(shouldBeVisible);
+
+        for (auto& control : controls)
+            control->setVisible(shouldBeVisible);
     }
 
     const UiSectionSpec& getSpec() const noexcept { return spec; }

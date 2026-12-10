@@ -550,7 +550,10 @@ inline void styleComponentForTheme(juce::Component& c)
     if (auto* label = dynamic_cast<juce::Label*>(&c))
     {
         const bool caption = (bool) label->getProperties()["polyCaption"];
-        label->setColour(juce::Label::textColourId, caption ? accent : text);
+        const bool dimmed = (bool) label->getProperties()["polyCentreDimmed"];
+        label->setColour(juce::Label::textColourId,
+                         caption ? accent
+                                 : (dimmed ? dimText.brighter(0.5f) : text));
     }
     else if (auto* slider = dynamic_cast<juce::Slider*>(&c))
     {
