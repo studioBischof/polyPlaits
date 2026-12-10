@@ -66,19 +66,21 @@ public:
             juce::Rectangle<int> area(x0, r.getY(), x1 - x0, r.getHeight());
             const bool isActive = i == active;
             const auto& font = isActive ? boldFont : normalFont;
+            const auto textArea = area.withTrimmedRight(2);
 
             g.setFont(font);
             g.setColour(isActive ? polytheme::text : dimText);
-            g.drawText(labels[i], area, juce::Justification::centred, false);
+            g.drawText(labels[i], textArea, juce::Justification::centredRight,
+                       false);
 
             if (isActive)
             {
                 const float width =
                     juce::GlyphArrangement::getStringWidth(font, labels[i]);
-                const float centreX = (float)area.getCentreX();
+                const float right = (float)textArea.getRight();
                 const float underlineY = (float)area.getBottom() - 2.0f;
                 g.fillRect(juce::Rectangle<float>(
-                    centreX - width * 0.5f, underlineY, width, 2.0f));
+                    right - width, underlineY, width, 2.0f));
             }
         }
     }
