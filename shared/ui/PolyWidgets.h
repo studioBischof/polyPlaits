@@ -175,7 +175,8 @@ public:
 
             // Envelope times and sustain are shown on a 0..100 scale.
             const bool isAdsrParam =
-                paramID.startsWith("filter") || paramID.startsWith("amp");
+                paramID.startsWith("filter") || paramID.startsWith("amp")
+                || paramID.startsWith("aux");
 
             if (isAdsrParam && (paramID.endsWith("Attack")
                                 || paramID.endsWith("Decay")
@@ -232,7 +233,9 @@ public:
                 decimals = 1;
             }
             else if (paramID == "lfoDelay" || paramID == "lfoFade"
-                     || paramID == "lfoFadeOut" || paramID == "glideTime")
+                     || paramID == "lfoFadeOut" || paramID == "lfo2Delay"
+                     || paramID == "lfo2Fade" || paramID == "lfo2FadeOut"
+                     || paramID == "glideTime")
             {
                 // Stored in seconds, displayed as milliseconds.
                 slider.setDisplayScale(1000.0);
