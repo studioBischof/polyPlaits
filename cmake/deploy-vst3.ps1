@@ -9,6 +9,26 @@ param(
     [Parameter(Mandatory = $true)][string]$Dest
 )
 
+# Remove backups left by earlier builds. A bundle that is still loaded by the
+# DAW stays locked, so the removal fails and it is kept until the host releases
+# it. This keeps the folder at "currently locked bundle + new build" instead of
+# collecting old versions.
+$parent = Split-Path -Parent $Dest
+$leaf = Split-Path -Leaf $Dest
+$staleBackups = @()
+
+if (Test-Path -LiteralPath "$Dest.old") {
+    $staleBackups += "$Dest.old"
+}
+
+$staleBackups += Get-ChildItem -LiteralPath $parent -Filter "$leaf.old.*" -Directory `
+    -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+
+foreach ($stale in $staleBackups) {
+    try { Remove-Item -LiteralPath $stale -Recurse -Force -ErrorAction Stop }
+    catch { }
+}
+
 if (Test-Path -LiteralPath $Dest) {
     try {
         Remove-Item -LiteralPath $Dest -Recurse -Force -ErrorAction Stop

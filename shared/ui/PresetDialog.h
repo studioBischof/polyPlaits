@@ -59,8 +59,8 @@ public:
         message.setVisible(hasMessage);
         nameEditor.setVisible(hasName);
         nameEditor.setText(initialName, false);
-        // Start with the name visible from the left edge; focusFirstControl()
-        // then selects the whole text.
+        // Anchor the selection at the start of the name; focusFirstControl()
+        // then extends it to the end, leaving the caret after the last character.
         nameEditor.setCaretPosition(0);
 
         applyTheme();
@@ -74,11 +74,12 @@ public:
         message.setColour(juce::Label::textColourId, dimText);
 
         nameEditor.setColour(juce::TextEditor::backgroundColourId, control);
-        nameEditor.setColour(juce::TextEditor::textColourId, text);
+        nameEditor.applyColourToAllText(text, true);
         nameEditor.setColour(juce::TextEditor::outlineColourId, outline);
         nameEditor.setColour(juce::TextEditor::focusedOutlineColourId, accent);
         nameEditor.setColour(juce::TextEditor::highlightColourId, accent.withAlpha(0.3f));
         nameEditor.setColour(juce::TextEditor::highlightedTextColourId, text);
+        nameEditor.setColour(juce::CaretComponent::caretColourId, accent);
 
         for (auto* button : { &acceptButton, &cancelButton })
         {
@@ -94,7 +95,7 @@ public:
         if (hasName)
         {
             nameEditor.grabKeyboardFocus();
-            nameEditor.selectAll();
+            nameEditor.moveCaretToEnd(true);
         }
         else
         {
@@ -203,8 +204,8 @@ private:
     juce::Label title;
     juce::Label message;
     juce::TextEditor nameEditor;
-    juce::TextButton acceptButton;
-    juce::TextButton cancelButton;
+    FlashTextButton acceptButton;
+    FlashTextButton cancelButton;
     bool hasName = true;
     bool hasMessage = true;
 };

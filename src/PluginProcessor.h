@@ -10,6 +10,8 @@
 #include "plaits/dsp/voice.h"
 #include "stmlib/utils/buffer_allocator.h"
 
+#include "MasterFx.h"
+
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -294,6 +296,13 @@ public:
     double getScopeLfoSampleRate() const { return scopeLfoSampleRate.load(); }
     int getScopeLfoIndex() const { return scopeLfoIndex.load(); }
     void setScopeLfoIndex(int index) { scopeLfoIndex.store(juce::jlimit(1, 2, index)); }
+
+    // Source currently stored in the scope buffer: 0 = PRE/POST, 1 = LFO1,
+    // 2 = LFO2, -1 = nothing recorded yet (or history was just cleared).
+    int getScopeRecordedSource() const
+    {
+        return scopeRecordedSource.load(std::memory_order_relaxed);
+    }
     float getScopeFrequency() const
     {
         const auto* lfo = apvts.getRawParameterValue("scopeLfo");
@@ -305,6 +314,9 @@ public:
         return scopeFrequency.load();
     }
     float consumeOutputPeak() { return outputPeak.exchange(0.0f, std::memory_order_acq_rel); }
+    // Non-consuming peak read for additional meters (e.g. the master FX
+    // overlay); the main meter keeps using consumeOutputPeak().
+    float peekOutputPeak() const { return outputPeak.load(std::memory_order_relaxed); }
 
     juce::UndoManager undoManager;
     juce::AudioProcessorValueTreeState apvts;
@@ -324,6 +336,21 @@ private:
 
     static constexpr int kFilterDelayLength =
         sst::filters::utilities::MAX_FB_COMB + sst::filters::utilities::SincTable::FIRipol_N;
+
+    struct DividedLfoState
+    {
+        double phase = 0.0;
+        float randomValue = 0.0f;
+        float randomPrevious = 0.0f;
+        float randomTarget = 0.0f;
+    };
+
+    // Advances one rate-divided copy of an LFO and returns its current value.
+    static float advanceDividedLfo(DividedLfoState& state, double phaseInc,
+                                   float rateScale, int numSamples, int shape,
+                                   bool sampleHold, bool smoothRandom,
+                                   float curve, float rounding,
+                                   juce::Random& random);
 
     struct Voice
     {
@@ -379,6 +406,7 @@ private:
         float lfoOutGain = 1.0f;
         bool lfoFadingOut = false;
         float lfoRandomValue = 0.0f;
+        float lfoRandomPrevious = 0.0f;
         float lfoRandomTarget = 0.0f;
         float random1Value = 0.0f;
         float lfoFadeInc = 0.0f;
@@ -390,8 +418,15 @@ private:
         float lfo2OutGain = 1.0f;
         bool lfo2FadingOut = false;
         float lfo2RandomValue = 0.0f;
+        float lfo2RandomPrevious = 0.0f;
         float lfo2RandomTarget = 0.0f;
         float lfo2FadeInc = 0.0f;
+
+        // Half/quarter-rate copies of LFO1/LFO2 for the extended mod sources.
+        DividedLfoState lfoDiv2;
+        DividedLfoState lfoDiv4;
+        DividedLfoState lfo2Div2;
+        DividedLfoState lfo2Div4;
 
         float panMod = 0.0f;
         float ampGain = 1.0f;
@@ -403,9 +438,11 @@ private:
         float envFStrength = 1.0f;
         float envXStrength = 1.0f;
 
-        // Rate scaling from the LFOR1 / LFOR2 destinations.
+        // Rate scaling from the LFO1Ramp / LFO2Ramp destinations.
         float lfoRateScale = 1.0f;
         float lfo2RateScale = 1.0f;
+        float lfoRoundMod = 0.0f;
+        float lfo2RoundMod = 0.0f;
 
         // Portamento: current pitch in semitones and its ramp to the target.
         float glideNote = 60.0f;
@@ -471,21 +508,46 @@ private:
 
     double globalLfoPhase = 0.0;
     float globalLfoRandom = 0.0f;
+    float globalLfoRandomPrevious = 0.0f;
     float globalLfoRandomTarget = 0.0f;
     float globalLfoFadeGain = 0.0f;
     float globalLfoDelayRemaining = 0.0f;
     float globalLfoOutGain = 1.0f;
     bool globalLfoFadingOut = false;
     float globalLfoRateScale = 1.0f;
+    float globalLfoRoundMod = 0.0f;
 
     double globalLfo2Phase = 0.0;
     float globalLfo2Random = 0.0f;
+    float globalLfo2RandomPrevious = 0.0f;
     float globalLfo2RandomTarget = 0.0f;
     float globalLfo2FadeGain = 0.0f;
     float globalLfo2DelayRemaining = 0.0f;
     float globalLfo2OutGain = 1.0f;
     bool globalLfo2FadingOut = false;
     float globalLfo2RateScale = 1.0f;
+    float globalLfo2RoundMod = 0.0f;
+
+    DividedLfoState globalLfoDiv2;
+    DividedLfoState globalLfoDiv4;
+    DividedLfoState globalLfo2Div2;
+    DividedLfoState globalLfo2Div4;
+
+    // Tape modulation. The tape stage runs on the master bus, not per voice,
+    // so the per-voice mod matrix values are aggregated here once per block
+    // (from the most recent voice, like the mono LFO rate) and forwarded to
+    // MasterFxChain.
+    float tapeDriveMod = 0.0f;
+    float tapeSatMod = 0.0f;
+    float tapeBiasMod = 0.0f;
+    float tapeInGainMod = 0.0f;
+    float tapeOutGainMod = 0.0f;
+    float wowDepthMod = 0.0f;
+    float wowRateMod = 0.0f;
+    float wowVarMod = 0.0f;
+    float wowDriftMod = 0.0f;
+    float flutterDepthMod = 0.0f;
+    float flutterRateMod = 0.0f;
 
     float modWheel = 0.0f;
     float aftertouch = 0.0f;
@@ -507,10 +569,25 @@ private:
     std::atomic<float> outputPeak{0.0f};
 
     juce::Random random;
+    // Separate stream for the rate-divided LFO copies so their extra random
+    // draws never alter the existing noise/S&H sequences.
+    juce::Random dividedLfoRandom;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gainSmooth;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> driveGainSmooth;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> presetFadeSmooth;
+
+    // Filter type/compensation switches fade the output out, apply the new
+    // topology, reset the states and fade back in (prevents the ladder click).
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterSwitchSmooth;
+    int activeFilterType = -1;
+    int activeFilterSubtype = -1;
+    bool filterSwitchPending = false;
+
+    // Amp -> IR -> compressor -> tape, inserted after the voice mix. The
+    // master volume ("gain") is applied separately after this chain.
+    MasterFxChain masterFx;
+
     std::atomic<bool> presetFadeRequested{ false };
     bool presetFadeOutActive = false;
     int presetFadeOutAgeSamples = 0;

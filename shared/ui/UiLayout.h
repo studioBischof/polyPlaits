@@ -11,7 +11,7 @@ namespace polyui
 {
 
 // Bumped whenever the section schema changes in a breaking way.
-inline constexpr int uiSchemaVersion = 42;
+inline constexpr int uiSchemaVersion = 45;
 
 // Vocabulary
 //   section -> "title"    : the heading inside the section frame
@@ -29,6 +29,7 @@ struct UiNodeSpec
     juce::String textFrom;          // dynamic text source, e.g. "model.timbre"
     juce::String componentId;       // registry id for "component" nodes
     bool showTitle = false;         // slider/choice: show the control's own title
+    bool sortItems = false;         // choice: sort the item texts alphabetically
     int height = 28;
     int spaceBefore = 0;            // pixels above this node
 };
@@ -118,7 +119,8 @@ inline UiSectionSpec defaultFilterSection()
 
     auto add = [&s](UiNodeSpec n) { s.children.push_back(std::move(n)); };
 
-    { UiNodeSpec n; n.type = "choice"; n.parameter = "filterType"; n.height = 28; n.spaceBefore = 0; add(n); }
+    { UiNodeSpec n; n.type = "choice"; n.parameter = "filterType"; n.height = 28;
+      n.spaceBefore = 0; n.sortItems = true; add(n); }
     { UiNodeSpec n; n.type = "slider"; n.parameter = "cutoff"; n.text = "Cutoff";
       n.showTitle = true; n.height = 42; n.spaceBefore = 8; add(n); }
     { UiNodeSpec n; n.type = "slider"; n.parameter = "resonance"; n.text = "Resonance";
@@ -278,8 +280,8 @@ inline UiSectionSpec defaultAmpSection(int height = 130)
     // All three fit in one row (3 × 66 px).
     UiNodeSpec n;
     n.type = "knobRow";
-    n.parameters = { "velocityToAmp", "lfoToAmp", "pan" };
-    n.labels = { "Vel > Amp", "LFO1 > Amp", "Pan" };
+    n.parameters = { "velocityToAmp", "lfoToAmp", "ampVolume" };
+    n.labels = { "Vel > Amp", "LFO1 > Amp", "Volume" };
     n.height = 64;
     n.spaceBefore = 0;
     s.children.push_back(n);
@@ -507,6 +509,8 @@ inline juce::var uiSectionToVar(const UiSectionSpec& s)
             node->setProperty("componentId", n.componentId);
         if (n.showTitle)
             node->setProperty("showTitle", true);
+        if (n.sortItems)
+            node->setProperty("sort", true);
 
         if (! n.parameters.isEmpty())
         {
@@ -564,6 +568,7 @@ inline bool parseUiNode(const juce::var& value, UiNodeSpec& out, juce::String& e
     out.textFrom = obj->getProperty("textFrom").toString();
     out.componentId = obj->getProperty("componentId").toString();
     out.showTitle = (bool) obj->getProperty("showTitle");
+    out.sortItems = (bool) obj->getProperty("sort");
     out.height = obj->hasProperty("height") ? (int) obj->getProperty("height") : 28;
 
     // Readable names; the shorter legacy keys still work.

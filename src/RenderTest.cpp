@@ -227,15 +227,19 @@ int main(int argc, char** argv)
     {
         auto editor =
             std::unique_ptr<juce::AudioProcessorEditor>(processor->createEditor());
+        editor->setSize(1220, 696);
+        editor->resized();
+        editor->setVisible(true);
 
-        juce::Button* fullButton = nullptr;
+        // The Size button is gone: a double click on the empty title bar
+        // toggles fullscreen instead.
+        MacroSixContent* titleBar = nullptr;
         std::function<void(juce::Component&)> walk = [&](juce::Component& c)
         {
             for (auto* child : c.getChildren())
             {
-                if (auto* button = dynamic_cast<juce::TextButton*>(child))
-                    if (button->getButtonText() == "Size")
-                        fullButton = button;
+                if (auto* content = dynamic_cast<MacroSixContent*>(child))
+                    titleBar = content;
 
                 walk(*child);
             }
@@ -245,15 +249,27 @@ int main(int argc, char** argv)
         const int beforeWidth = editor->getWidth();
         const int beforeHeight = editor->getHeight();
 
-        if (fullButton != nullptr && fullButton->onClick != nullptr)
-            fullButton->onClick();
+        auto doubleClickTitleBar = [&]
+        {
+            if (titleBar == nullptr)
+                return;
+
+            const juce::Point<float> pos(40.0f, 20.0f);
+            const juce::Time now = juce::Time::getCurrentTime();
+            const juce::MouseEvent e(
+                juce::Desktop::getInstance().getMainMouseSource(), pos,
+                juce::ModifierKeys::leftButtonModifier, 1.0f, 0.0f, 0.0f, 0.0f,
+                0.0f, titleBar, titleBar, now, pos, now, 2, false);
+            titleBar->mouseDoubleClick(e);
+        };
+
+        doubleClickTitleBar();
 
         std::cout << "before=" << beforeWidth << "x" << beforeHeight
                   << " full=" << editor->getWidth() << "x"
                   << editor->getHeight() << "\n";
 
-        if (fullButton != nullptr && fullButton->onClick != nullptr)
-            fullButton->onClick();
+        doubleClickTitleBar();
 
         std::cout << "restored=" << editor->getWidth() << "x"
                   << editor->getHeight() << "\n";

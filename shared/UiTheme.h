@@ -22,11 +22,14 @@ public:
 
     void setDisplayDecimals(int d) { decimals = d; }
     void setDisplayScale(double s) { displayScale = s; }
+    void setDisplayOffset(double o) { displayOffset = o; }
     void setNormalisedDisplay(bool shouldUse) { normalisedDisplay = shouldUse; }
     void setAbsoluteDisplay(bool shouldUse) { absoluteDisplay = shouldUse; }
     void setPercentDecimals(int d) { percentDecimals = d; }
     void setShowZeroCentre(bool shouldShow) { showZeroCentre = shouldShow; }
     bool showsZeroCentre() const noexcept { return showZeroCentre; }
+    void setShowZeroMarkerOnly(bool shouldShow) { showZeroMarkerOnly = shouldShow; }
+    bool showsZeroMarkerOnly() const noexcept { return showZeroMarkerOnly; }
     void setCentreValue(double v) { centreValue = v; }
     double getCentreValue() const noexcept { return centreValue; }
     void setThumbWidth(float width) { thumbWidth = width; }
@@ -77,7 +80,7 @@ public:
             return withSuffix(juce::String(juce::roundToInt(scaled)));
         }
 
-        const auto scaled = value * displayScale;
+        const auto scaled = value * displayScale + displayOffset;
 
         if (decimals > 0)
             return withSuffix(juce::String(scaled, decimals));
@@ -97,7 +100,7 @@ public:
             return proportionOfLengthToValue(
                 juce::jlimit(0.0, 1.0, text.getDoubleValue() / 100.0));
 
-        return text.getDoubleValue() / displayScale;
+        return (text.getDoubleValue() - displayOffset) / displayScale;
     }
 
     void paint(juce::Graphics& g) override
@@ -162,8 +165,14 @@ public:
                 const double displayStep =
                     std::pow(10.0, -juce::jmax(0, decimals))
                     / juce::jmax(0.0001, displayScale);
-                const double fineStep =
-                    juce::jmax(rangeSpan / 10000.0, displayStep);
+                const double interval = getInterval();
+
+                // Never go below a tenth of the control's interval per pixel:
+                // the slider snaps to that interval, so a smaller fine step
+                // would be swallowed and the knob would appear stuck.
+                const double fineStep = juce::jmax(
+                    juce::jmax(rangeSpan / 10000.0, displayStep),
+                    interval > 0.0 ? interval * 0.1 : 0.0);
 
                 setValue(juce::jlimit(getMinimum(), getMaximum(),
                                       dragValue + pixelDelta * fineStep),
@@ -229,9 +238,11 @@ private:
     int decimals = 2;
     int percentDecimals = 0;
     double displayScale = 1.0;
+    double displayOffset = 0.0;
     bool normalisedDisplay = false;
     bool absoluteDisplay = false;
     bool showZeroCentre = false;
+    bool showZeroMarkerOnly = false;
     double centreValue = 0.0;
     float thumbWidth = 11.0f;
     juce::StringArray valueLabels;
@@ -312,6 +323,15 @@ inline void applyPalette(int index)
     atariLook = activeTheme != 0;
 }
 
+// Floor colour for modal overlay panels: a touch darker than the page/section
+// tone, so framed sections read as raised cards. The pure-white Atari theme
+// needs only a gentle step (otherwise the window turns grey), the dark themes
+// take a stronger one.
+inline juce::Colour overlayFloorColour()
+{
+    return background.darker(activeTheme == 1 ? 0.10f : 0.30f);
+}
+
 // --- Shared look-and-feel --------------------------------------------------
 
 class SquareLookAndFeel : public juce::LookAndFeel_V4
@@ -382,7 +402,7 @@ public:
 
     void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
                           float sliderPosProportional, float rotaryStartAngle,
-                          float rotaryEndAngle, juce::Slider&) override
+                          float rotaryEndAngle, juce::Slider& slider) override
     {
         const auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat();
         const float radius =
@@ -391,11 +411,34 @@ public:
         if (radius <= 0.0f)
             return;
 
-        const auto centre = bounds.getCentre();
-        const auto circle = juce::Rectangle<float>(radius * 2.0f, radius * 2.0f)
-                                .withCentre(centre);
+        // Controls with a saturation ring keep the normal knob size; the arc
+        // sits clearly outside the knob outline in the slider's margin.
+        const bool hasSatRing = slider.getProperties().contains("polySatStart");
+        const float circleRadius = radius;
 
-        g.setColour(control);
+        const auto centre = bounds.getCentre();
+        const auto circle =
+            juce::Rectangle<float>(circleRadius * 2.0f, circleRadius * 2.0f)
+                .withCentre(centre);
+
+        // Optional grey highlight fill (set by MacroSixKnob::setHighlighted).
+        const bool highlighted =
+            (bool) slider.getProperties()["polyKnobHighlight"];
+
+        if (highlighted)
+        {
+            const auto highlightFill =
+                activeTheme == 1
+                    ? juce::Colour(0xffe4e4e4)
+                    : (activeTheme == 2 ? juce::Colour(0xff4a4a4a)
+                                        : juce::Colour(0xff363b44));
+            g.setColour(highlightFill);
+        }
+        else
+        {
+            g.setColour(control);
+        }
+
         g.fillEllipse(circle);
         g.setColour(outline);
         g.drawEllipse(circle, 1.5f);
@@ -403,8 +446,12 @@ public:
         const float angle =
             rotaryStartAngle
             + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
-        const float inner = radius * 0.35f;
-        const float outer = radius * 0.82f;
+        // Knobs with a permanent value in the middle keep their marker at the
+        // rim so three-digit values have room.
+        const bool centreValue =
+            (bool) slider.getProperties()["polyCentreValue"];
+        const float inner = circleRadius * (centreValue ? 0.48f : 0.35f);
+        const float outer = circleRadius * 0.82f;
         const juce::Point<float> from(centre.x + std::sin(angle) * inner,
                                       centre.y - std::cos(angle) * inner);
         const juce::Point<float> to(centre.x + std::sin(angle) * outer,
@@ -412,6 +459,70 @@ public:
 
         g.setColour(accent);
         g.drawLine(juce::Line<float>(from, to), 2.5f);
+
+        // Saturation ring: controls that mark a threshold (currently Amp
+        // Volume) get a thin arc just outside the knob outline. It starts a
+        // little after the threshold and ends a little before the maximum, so
+        // it reads as a shorter arc on the right side, fading from light grey
+        // to near black.
+        if (hasSatRing)
+        {
+            const auto startValue =
+                (float)slider.getProperties()["polySatStart"];
+            const auto minValue = (float)slider.getMinimum();
+            const auto maxValue = (float)slider.getMaximum();
+
+            if (maxValue > minValue)
+            {
+                const float t0 = juce::jlimit(
+                    0.0f, 1.0f, (startValue - minValue) / (maxValue - minValue));
+
+                // The arc starts exactly at the saturation threshold (12
+                // o'clock) fully transparent and fades to near black towards
+                // the end. Near the start it lies slightly outside the slider
+                // bounds, but is invisible there because the colour is
+                // transparent.
+                constexpr float arcEndT = 0.97f;
+                const float tStart = t0;
+                const float tEnd = arcEndT;
+
+                if (tEnd > tStart)
+                {
+                    const auto angleAt = [rotaryStartAngle, rotaryEndAngle](float t)
+                    {
+                        return rotaryStartAngle
+                               + t * (rotaryEndAngle - rotaryStartAngle);
+                    };
+
+                    const float arcStart = angleAt(tStart);
+                    const float arcEnd = angleAt(tEnd);
+                    const float ringRadius = circleRadius + 3.5f;
+                    const auto transparentWhite = juce::Colour(0x00ffffff);
+                    const auto darkBlack = juce::Colour(0xff0a0a0a);
+
+                    constexpr int segments = 48;
+
+                    for (int i = 0; i < segments; ++i)
+                    {
+                        const float p0 = (float)i / (float)segments;
+                        const float p1 = (float)(i + 1) / (float)segments;
+                        const float angle0 = arcStart + p0 * (arcEnd - arcStart);
+                        const float angle1 = arcStart + p1 * (arcEnd - arcStart);
+
+                        g.setColour(transparentWhite.interpolatedWith(
+                            darkBlack, (p0 + p1) * 0.5f));
+
+                        const juce::Point<float> arcFrom(
+                            centre.x + std::sin(angle0) * ringRadius,
+                            centre.y - std::cos(angle0) * ringRadius);
+                        const juce::Point<float> arcTo(
+                            centre.x + std::sin(angle1) * ringRadius,
+                            centre.y - std::cos(angle1) * ringRadius);
+                        g.drawLine(juce::Line<float>(arcFrom, arcTo), 1.5f);
+                    }
+                }
+            }
+        }
     }
 
     void drawLinearSlider(juce::Graphics& g, int x, int y, int width, int height,
@@ -446,6 +557,7 @@ public:
                                     : juce::Colour(0xff4a4a4a));
 
         bool showMarker = false;
+        bool fillFromMarker = false;
         float markerPos = 0.0f;
         float macroThumbWidth = 11.0f;
         const auto markerColour =
@@ -461,6 +573,7 @@ public:
             if (macroSlider->showsZeroCentre())
             {
                 showMarker = true;
+                fillFromMarker = ! macroSlider->showsZeroMarkerOnly();
                 markerPos = slider.getPositionOfValue(macroSlider->getCentreValue());
             }
         }
@@ -476,7 +589,7 @@ public:
             g.fillRect(track);
             g.setColour(fillColour);
 
-            const float fillFrom = showMarker ? markerPos : track.getX();
+            const float fillFrom = fillFromMarker ? markerPos : track.getX();
             const float fillLeft =
                 juce::jlimit(track.getX(), track.getRight(),
                              juce::jmin(fillFrom, sliderPos));
@@ -517,7 +630,7 @@ public:
             g.fillRect(track);
             g.setColour(fillColour);
 
-            const float fillFrom = showMarker ? markerPos : track.getBottom();
+            const float fillFrom = fillFromMarker ? markerPos : track.getBottom();
             const float fillTop =
                 juce::jlimit(track.getY(), track.getBottom(),
                              juce::jmin(fillFrom, sliderPos));

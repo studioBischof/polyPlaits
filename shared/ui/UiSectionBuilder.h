@@ -421,6 +421,10 @@ private:
 
             auto choice = std::make_unique<MacroSixChoice>(apvts, node.parameter, text);
             choice->setLabelVisible(node.showTitle);
+
+            if (node.sortItems)
+                choice->setSortedItems(true);
+
             add(std::move(choice), node.parameter);
             return;
         }

@@ -9,6 +9,7 @@
 #include "ui/PolyWidgets.h"
 #include "ui/PresetDialog.h"
 #include "ui/UiSectionBuilder.h"
+#include "MasterFxOverlay.h"
 
 using namespace polyui;
 
@@ -17,6 +18,46 @@ using namespace polyui;
 #include <functional>
 #include <memory>
 #include <vector>
+
+// Chevron between the master FX chain stages. Painted rather than set as a
+// ">" label so it stays legible at the small height of the title row.
+class FxChainArrow : public juce::Component
+{
+public:
+    FxChainArrow() { setInterceptsMouseClicks(false, false); }
+
+    void paint(juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        const float halfHeight = juce::jmin(5.0f, r.getHeight() * 0.32f);
+        const float halfWidth = juce::jmin(3.0f, r.getWidth() * 0.32f);
+        const auto centre = r.getCentre();
+
+        juce::Path chevron;
+        chevron.startNewSubPath(centre.x - halfWidth, centre.y - halfHeight);
+        chevron.lineTo(centre.x + halfWidth, centre.y);
+        chevron.lineTo(centre.x - halfWidth, centre.y + halfHeight);
+
+        g.setColour(polytheme::text);
+        g.strokePath(chevron, juce::PathStrokeType(
+                                   1.6f, juce::PathStrokeType::curved,
+                                   juce::PathStrokeType::rounded));
+    }
+};
+
+// Translucent wash over the master FX controls while the chain is bypassed.
+// Never takes mouse clicks, so the master bar below it stays clickable.
+class MasterFxDimOverlay : public juce::Component
+{
+public:
+    MasterFxDimOverlay() { setInterceptsMouseClicks(false, false); }
+
+    void paint(juce::Graphics& g) override
+    {
+        g.setColour(polytheme::background.withAlpha(0.62f));
+        g.fillRect(getLocalBounds());
+    }
+};
 
 class MacroSixEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -34,6 +75,9 @@ public:
     void loadPresetFromFile(const juce::File& file);
 
 private:
+    static constexpr int kModSlotCount = 10;
+    static constexpr int kModPageSize = 5;
+
     void timerCallback() override;
     void setTheme(int index, bool saveToState);
     void updateModelText();
@@ -47,6 +91,10 @@ private:
     juce::File selectedPresetFile() const;
     void refreshPresetList();
     bool selectPresetByName(const juce::String& fileName);
+    juce::String presetKey(const juce::File& file) const;
+    void collectPresetFiles(const juce::File& folder);
+    void addPresetFolderToMenu(const juce::File& folder, juce::PopupMenu& menu);
+    void showPresetMenu();
     void loadPreset(const juce::File& file);
     void applyPresetLoad(const juce::File& file, const juce::ValueTree& state,
                          int theme);
@@ -71,9 +119,9 @@ private:
     juce::String lastPresetProperty;
     int presetLoadGeneration = 0;
     MacroSixChoice* modelChoice = nullptr;
-    juce::TextButton lfoFreeButton{ "Free" };
-    juce::TextButton lfoModeButton{ "Mono LFO" };
-    juce::TextButton lfoSyncButton{ "Synced" };
+    MacroSixPushButton lfoFreeButton{ "Free" };
+    MacroSixPushButton lfoModeButton{ "Mono LFO" };
+    MacroSixPushButton lfoSyncButton{ "Synced" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
         lfoFreeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
@@ -82,9 +130,9 @@ private:
         lfoSyncAttachment;
     std::unique_ptr<MacroSixKnob> lfoDivisionKnob;
     bool lastLfoSync = false;
-    juce::TextButton lfo2FreeButton{ "Free" };
-    juce::TextButton lfo2ModeButton{ "Mono LFO" };
-    juce::TextButton lfo2SyncButton{ "Synced" };
+    MacroSixPushButton lfo2FreeButton{ "Free" };
+    MacroSixPushButton lfo2ModeButton{ "Mono LFO" };
+    MacroSixPushButton lfo2SyncButton{ "Synced" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
         lfo2FreeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
@@ -96,15 +144,15 @@ private:
     SectionTitleSwitch lfoTitleSwitch;
     int lfoPanelMode = 0;
     void setLfoPanelMode(int mode, bool store);
-    juce::TextButton prevModelButton{ "<" };
-    juce::TextButton nextModelButton{ ">" };
+    FlashTextButton prevModelButton{ "<" };
+    FlashTextButton nextModelButton{ ">" };
     FilterSubtypeChoice* filterSubtypeControl = nullptr;
     int lastFilterType = -1;
-    juce::ComboBox presetBox;
-    juce::TextButton prevPresetButton{ "<" };
-    juce::TextButton nextPresetButton{ ">" };
-    juce::TextButton presetSaveButton{ "Save" };
-    juce::TextButton presetSaveAsButton{ "Save As" };
+    PresetComboBox presetBox;
+    FlashTextButton prevPresetButton{ "<" };
+    FlashTextButton nextPresetButton{ ">" };
+    FlashTextButton presetSaveButton{ "Save" };
+    FlashTextButton presetSaveAsButton{ "Save As" };
     MacroSixPushButton glideButton{ "Glide" };
     MacroSixPushButton glideAlwaysButton{ "Always" };
     std::unique_ptr<MacroSixKnob> glideTimeKnob;
@@ -113,15 +161,41 @@ private:
         glideAlwaysAttachment;
     MacroSixPushButton latchButton{ "Latch" };
     MacroSixPushButton killButton{ "Kill" };
-    juce::TextButton settingsButton{ "..." };
+    // Master FX chain section in the title bar, left to right as in the
+    // mockup: [bar] ER (mix) > Comp > Tape ... . The bar is the master
+    // bypass in the mod-slot switch style, the "..." button opens the
+    // overlay. Parameter IDs stay irEnabled/irMix/compEnabled/tapeEnabled/
+    // masterFxEnabled.
+    ModSlotSwitch masterFxSwitch;
+    MacroSixPushButton erButton{ "ER" };
+    std::unique_ptr<MacroSixKnob> erMixKnob;
+    FxChainArrow fxChainArrow1;
+    FxChainArrow fxChainArrow2;
+    MacroSixPushButton compButton{ "COMP" };
+    MacroSixPushButton tapeButton{ "TAPE" };
+    MacroSixPushButton fxEditButton{ "..." };
+    // Frame around the whole chain plus the grey wash used while it is off.
+    MacroSixSectionFrame masterFxFrame;
+    MasterFxDimOverlay masterFxDim;
+    bool lastMasterFxOn = true;
+    void updateMasterFxDim();
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
+        masterFxAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> erAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
+        compAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>
+        tapeAttachment;
+    FlashTextButton settingsButton{ "..." };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> latchAttachment;
-    juce::TextButton undoButton{ "<" };
-    juce::TextButton redoButton{ ">" };
+    FlashTextButton undoButton{ "<" };
+    FlashTextButton redoButton{ ">" };
     juce::Label undoLabel;
     juce::Label redoLabel;
     std::vector<juce::File> presetFiles;
     MacroSixKnob* masterVolume = nullptr;
     std::unique_ptr<GuiSettingsOverlay> settingsOverlay;
+    std::unique_ptr<MasterFxOverlay> masterFxOverlay;
     std::unique_ptr<juce::Component> scope;
     std::unique_ptr<juce::Component> levelMeter;
 
@@ -129,20 +203,34 @@ private:
     std::array<std::vector<juce::Component*>, 5> columns;
     std::array<juce::Label, 5> sectionLabels;
 
-    std::array<juce::ComboBox, 5> modSourceBox;
-    std::array<juce::ComboBox, 5> modDestBox;
+    // Both mod combos use a custom popup so sections appear as submenus.
+    std::array<PresetComboBox, kModSlotCount> modSourceBox;
+    std::array<PresetComboBox, kModSlotCount> modDestBox;
     juce::Label modSourceHeader;
     juce::Label modDestHeader;
     juce::Label modAmountHeader;
     HorizontalSeparator modSeparator;
-    std::array<MacroSixSlider, 5> modAmountSlider;
-    std::array<juce::Label, 5> modAmountValue;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>, 5>
-        modSourceAttachment;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>, 5>
-        modDestAttachment;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 5>
-        modAmountAttachment;
+    std::array<MacroSixSlider, kModSlotCount> modAmountSlider;
+    std::array<juce::Label, kModSlotCount> modAmountValue;
+    std::array<ModSlotSwitch, kModSlotCount> modSlotSwitch;
+    std::array<std::unique_ptr<juce::ParameterAttachment>,
+               kModSlotCount> modSlotSwitchAttachment;
+    // Keeps the source/dest combos in sync with preset/automation changes. A
+    // plain combo attachment cannot be used because the item text is the leaf
+    // name while the item id stays the choice index + 1.
+    std::array<std::unique_ptr<juce::ParameterAttachment>, kModSlotCount> modSourceAttachment;
+    std::array<std::unique_ptr<juce::ParameterAttachment>, kModSlotCount> modDestAttachment;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>,
+               kModSlotCount> modAmountAttachment;
+
+    // The matrix starts with one row and grows on demand. Once a page is full,
+    // the title switch exposes the next page of slots.
+    SectionPageSwitch modPageSwitch;
+    DashedAddButton modAddButton;
+    int modVisibleSlots = 1;
+    int modPage = 0;
+    void syncModMatrixSlots();
+    void updateModSlotVisuals(int index);
 
     juce::Label tuningLabel;
     juce::Label harmonicsTitle;
@@ -193,6 +281,6 @@ private:
     juce::File voicesSectionFile() const;
     juce::File uiSectionFile(const juce::String& fileName) const;
     void installFactoryPresets();
-    void reloadVoicesSection();
+
     int lastModel = -1;
 };

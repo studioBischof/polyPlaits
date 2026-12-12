@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MacroSix VERSION 0.7.3 LANGUAGES C CXX)
+project(MacroSix VERSION 1.0.0 LANGUAGES C CXX)
 
 # Shared UI code. The subtree copy is used for normal clones; the sibling
 # folder remains a fallback for the development checkout.
@@ -61,13 +61,14 @@ juce_add_plugin(MacroSix
     COPY_PLUGIN_AFTER_BUILD FALSE
     PLUGIN_MANUFACTURER_CODE Bjrn
     PLUGIN_CODE PBrD
-    FORMATS VST3
+    FORMATS VST3 Standalone
     VST3_CATEGORIES "Instrument"
 )
 
 target_sources(MacroSix PRIVATE
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
+    src/MasterFx.cpp
 )
 
 target_include_directories(MacroSix PRIVATE
@@ -92,6 +93,7 @@ target_link_libraries(MacroSix PRIVATE
     plaits_dsp
     juce::juce_audio_utils
     juce::juce_dsp
+    juce::juce_audio_formats
     juce::juce_gui_extra
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags
@@ -119,6 +121,7 @@ target_sources(MacroSixRender PRIVATE
     src/RenderTest.cpp
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
+    src/MasterFx.cpp
 )
 
 target_include_directories(MacroSixRender PRIVATE

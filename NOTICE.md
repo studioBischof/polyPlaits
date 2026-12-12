@@ -33,6 +33,15 @@ All components are vendored in `vendor/` for reproducible builds.
 - License: GPL-3.0
 - Used for: DSP helper classes required by sst-filters
 
+## ChowTape / AnalogTapeModel
+
+- Source: https://github.com/jatinchowdhury18/AnalogTapeModel
+- Author: Jatin Chowdhury
+- License: GPL-3.0
+- Used for: the tape hysteresis and loss-filter model in the master FX tape
+  stage. The plugin uses its own RK2 implementation, but the model and
+  coefficients follow the original code.
+
 ## Trademarks
 
 “Braids”, “Plaits” and “Mutable Instruments” are names of the original

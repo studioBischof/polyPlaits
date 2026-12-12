@@ -6,6 +6,11 @@
 #include <functional>
 #include <memory>
 
+#include <algorithm>
+#include <array>
+#include <numeric>
+#include <vector>
+
 #include "../UiTheme.h"
 
 namespace polyui
@@ -35,6 +40,25 @@ inline void setComboTextFont(juce::ComboBox& box, float height)
             label->setFont(juce::Font(juce::FontOptions(height)));
 }
 
+// ComboBox whose popup can be replaced by a custom menu. The preset list uses
+// this to show folders as submenus instead of one flat list.
+class PresetComboBox : public juce::ComboBox
+{
+public:
+    std::function<void()> onShowPopup;
+
+    void showPopup() override
+    {
+        if (onShowPopup != nullptr)
+        {
+            onShowPopup();
+            return;
+        }
+
+        juce::ComboBox::showPopup();
+    }
+};
+
 // TOS-style section frame: 1px outline, title at the top left and a hairline
 // running from the title to the right edge.
 class MacroSixSectionFrame : public juce::Component
@@ -61,10 +85,11 @@ public:
 
     void paint(juce::Graphics& g) override
     {
-        const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
-
+        // Draw on the integer bounds like the normal buttons: a float-aligned
+        // 1 px stroke gets antialiased across two pixels and reads as a
+        // noticeably thicker line, especially when the UI is scaled.
         g.setColour(outline);
-        g.drawRect(bounds, 1.0f);
+        g.drawRect(getLocalBounds(), 1);
 
         if (title.isEmpty())
             return;
@@ -154,6 +179,7 @@ public:
         slider.setLookAndFeel(&squareLookAndFeel());
 
         int decimals = 2;
+        double centreValue = 0.0;
 
         if (auto* p = state.getParameter(paramID))
         {
@@ -171,6 +197,29 @@ public:
             {
                 decimals = 1;
                 slider.setValueSuffix(" dB");
+                slider.setShowZeroMarkerOnly(true);
+            }
+            else if (paramID.startsWith("compMakeup"))
+            {
+                // Makeup gains are dB values like the master gain.
+                decimals = 1;
+                slider.setValueSuffix(" dB");
+            }
+            else if (paramID == "tapeInGain" || paramID == "tapeOutGain")
+            {
+                // Tape input/output gains are dB values as well. The tape
+                // output's neutral point is +15 dB (the stage compensates its
+                // own level loss there), so the control ranges 20 dB around it.
+                decimals = 1;
+                slider.setValueSuffix(" dB");
+
+                if (paramID == "tapeOutGain")
+                {
+                    // Display is relative to the +15 dB null: the centre shows
+                    // 0 dB, the ends read -20 / +20 dB.
+                    centreValue = 15.0;
+                    slider.setDisplayOffset(-15.0);
+                }
             }
 
             // Envelope times and sustain are shown on a 0..100 scale.
@@ -222,12 +271,32 @@ public:
                 decimals = 0;
                 slider.setShowZeroCentre(true);
             }
-            else if (paramID.startsWith("compThreshold")
+            else if (paramID == "irPreDelay")
+            {
+                // Stored in milliseconds; one decimal is plenty.
+                decimals = 1;
+                slider.setValueSuffix(" ms");
+            }
+            else if (paramID == "irLowCut")
+            {
+                decimals = 0;
+                slider.setValueSuffix(" Hz");
+            }
+            else if (paramID == "irMix")
+            {
+                decimals = 0;
+                slider.setValueSuffix(" %");
+            }
+            else if (paramID == "tapeBias" || paramID == "tapeSaturation"
+                     || paramID == "tapeDrive" || paramID == "wowRate"
+                     || paramID == "flutterRate")
+            {
+                decimals = 2;
+            }
+            else if (paramID.startsWith("compThr")
                      || paramID.startsWith("compOutput")
                      || paramID.startsWith("compRatio")
                      || paramID == "fxIrLevel"
-                     || paramID == "tapeOutput"
-                     || paramID == "tapeInput"
                      || paramID == "tapeAmount")
             {
                 decimals = 1;
@@ -254,10 +323,12 @@ public:
 
             if (range.start < 0.0f && range.end > 0.0f)
             {
-                slider.setDoubleClickReturnValue(true, 0.0);
+                slider.setDoubleClickReturnValue(true, centreValue);
+                slider.setCentreValue(centreValue);
 
-                if (paramID != "gain")
-                    slider.setShowZeroCentre(true);
+                // Master Volume also marks 0 dB, like the Noise control; the
+                // tape output marks its +15 dB neutral point.
+                slider.setShowZeroCentre(true);
             }
         }
 
@@ -276,10 +347,16 @@ public:
             std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                 state, paramID, slider);
 
+        // Tape Bias defaults to 0.5. Pin the double-click target explicitly so
+        // a host that cached the old 0.4 default cannot override it.
+        if (paramID == "tapeBias")
+            slider.setDoubleClickReturnValue(true, 0.5);
+
         // SliderAttachment resets the double-click value to the parameter
-        // default, so enforce 0 for bipolar/centre controls after attaching.
+        // default, so enforce the control's centre for bipolar controls after
+        // attaching (0 dB normally, +15 dB for the tape output).
         if (slider.getMinimum() < 0.0 && slider.getMaximum() > 0.0)
-            slider.setDoubleClickReturnValue(true, 0.0);
+            slider.setDoubleClickReturnValue(true, centreValue);
 
         slider.onDragStart = [this]
         {
@@ -300,7 +377,10 @@ public:
         };
 
         // Voices and Unison keep their current value visible inside the knob.
-        setCentreValueVisible(paramID == "voiceCount" || paramID == "unison");
+        // Coarse and Fine do the same, but only while they are away from 0.
+        centreValueWhenNonZero = paramID == "tuning" || paramID == "fineTuning";
+        setCentreValueVisible(paramID == "voiceCount" || paramID == "unison"
+                              || centreValueWhenNonZero);
         slider.onRightMouse = [this](bool down)
         {
             rightShowing = down;
@@ -419,10 +499,19 @@ public:
         updateLabelText();
     }
 
+    // Subtle grey fill for the knob body (a per-control highlight, not a
+    // theme role). Drawn by SquareLookAndFeel::drawRotarySlider.
+    void setHighlighted(bool shouldHighlight)
+    {
+        slider.getProperties().set("polyKnobHighlight", shouldHighlight);
+        slider.repaint();
+    }
+
     // Shows the current value permanently inside a rotary knob.
     void setCentreValueVisible(bool shouldShow)
     {
         centreValueVisible = shouldShow;
+        slider.getProperties().set("polyCentreValue", shouldShow);
         centreValueLabel.setVisible(shouldShow);
         updateCentreValue();
         resized();
@@ -536,7 +625,11 @@ private:
         if (! centreValueVisible)
             return;
 
-        centreValueLabel.setText(slider.getTextFromValue(slider.getValue()),
+        const double value = slider.getValue();
+        centreValueLabel.setVisible(centreValueVisible
+                                    && (! centreValueWhenNonZero
+                                        || std::abs(value) > 1.0e-9));
+        centreValueLabel.setText(slider.getTextFromValue(value),
                                  juce::dontSendNotification);
     }
 
@@ -587,6 +680,7 @@ private:
     bool showLabel = true;
     bool centreValueVisible = false;
     bool centreValueDimmed = false;
+    bool centreValueWhenNonZero = false;
     RotaryAlign rotaryAlign = RotaryAlign::Centre;
     juce::Justification captionJustification = juce::Justification::centred;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
@@ -669,8 +763,9 @@ private:
 class MacroSixChoice : public juce::Component
 {
 public:
-    MacroSixChoice(juce::AudioProcessorValueTreeState& state, const juce::String& paramID,
+    MacroSixChoice(juce::AudioProcessorValueTreeState& stateIn, const juce::String& paramID,
                    const juce::String& labelText)
+        : state(stateIn), paramId(paramID)
     {
         label.setText(labelText.toUpperCase(), juce::dontSendNotification);
         label.setJustificationType(juce::Justification::centredLeft);
@@ -685,12 +780,81 @@ public:
 
         if (auto* choice =
                 dynamic_cast<juce::AudioParameterChoice*>(state.getParameter(paramID)))
-            box.addItemList(choice->choices, 1);
+        {
+            choices = choice->choices;
+            box.addItemList(choices, 1);
+        }
 
         addAndMakeVisible(box);
         attachment =
             std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
                 state, paramID, box);
+    }
+
+    // Shows the items alphabetically while keeping the parameter indices. The
+    // standard combo attachment works with item indices, so it is replaced by
+    // a ParameterAttachment that maps the sorted positions back to the
+    // parameter values.
+    void setSortedItems(bool shouldSort)
+    {
+        if (! shouldSort || choices.isEmpty())
+            return;
+
+        auto* ranged =
+            dynamic_cast<juce::RangedAudioParameter*>(state.getParameter(paramId));
+
+        if (ranged == nullptr)
+            return;
+
+        std::vector<int> order((size_t) choices.size());
+        std::iota(order.begin(), order.end(), 0);
+        std::sort(order.begin(), order.end(), [this](int a, int b)
+        {
+            return choices[a].compareIgnoreCase(choices[b]) < 0;
+        });
+
+        displayToParam = order;
+        attachment.reset();
+        box.clear(juce::dontSendNotification);
+
+        for (int paramIndex : order)
+            box.addItem(choices[paramIndex], paramIndex + 1);
+
+        sortedAttachment = std::make_unique<juce::ParameterAttachment>(
+            *ranged,
+            [this](float newValue)
+            {
+                const int count = (int) displayToParam.size();
+
+                if (count <= 0)
+                    return;
+
+                const int paramIndex =
+                    juce::jlimit(0, count - 1, juce::roundToInt(newValue));
+                const auto it =
+                    std::find(displayToParam.begin(), displayToParam.end(), paramIndex);
+
+                box.setSelectedItemIndex(it == displayToParam.end()
+                                             ? 0
+                                             : (int)(it - displayToParam.begin()),
+                                         juce::dontSendNotification);
+            },
+            state.undoManager);
+
+        box.onChange = [this, ranged]
+        {
+            const int itemIndex = box.getSelectedItemIndex();
+
+            if (! juce::isPositiveAndBelow(itemIndex, (int) displayToParam.size()))
+                return;
+
+            const int count = (int) displayToParam.size();
+            const int paramIndex = displayToParam[(size_t) itemIndex];
+            ranged->setValueNotifyingHost(
+                (float) paramIndex / (float) juce::jmax(1, count - 1));
+        };
+
+        sortedAttachment->sendInitialUpdate();
     }
 
     void resized() override
@@ -727,9 +891,14 @@ public:
     }
 
 private:
+    juce::AudioProcessorValueTreeState& state;
     juce::Label label;
     ModelComboBox box;
+    juce::StringArray choices;
+    juce::String paramId;
+    std::vector<int> displayToParam;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> attachment;
+    std::unique_ptr<juce::ParameterAttachment> sortedAttachment;
     bool compact = false;
     bool showLabel = true;
 };
@@ -923,6 +1092,55 @@ inline void drawCurveIcon(juce::Graphics& g, juce::Rectangle<float> icon,
                            juce::PathStrokeType::rounded));
 }
 
+inline void drawPulseIcon(juce::Graphics& g, juce::Rectangle<float> icon,
+                          bool rounded, juce::Colour colour = accent)
+{
+    if (icon.getWidth() < 4.0f || icon.getHeight() < 4.0f)
+        return;
+
+    const float left = icon.getX();
+    const float right = icon.getRight();
+    const float top = icon.getY() + 2.0f;
+    const float bottom = icon.getBottom() - 2.0f;
+    const float w = right - left;
+    const float riseX = left + w * 0.28f;
+    const float fallX = right - w * 0.28f;
+    const float low = bottom;
+    const float high = top;
+
+    juce::Path path;
+
+    if (! rounded)
+    {
+        path.startNewSubPath(left, low);
+        path.lineTo(riseX, low);
+        path.lineTo(riseX, high);
+        path.lineTo(fallX, high);
+        path.lineTo(fallX, low);
+        path.lineTo(right, low);
+    }
+    else
+    {
+        const float radius = juce::jmin(w * 0.18f, (bottom - top) * 0.35f);
+
+        path.startNewSubPath(left, low);
+        path.lineTo(riseX - radius, low);
+        path.quadraticTo(riseX, low, riseX, low - radius);
+        path.lineTo(riseX, high + radius);
+        path.quadraticTo(riseX, high, riseX + radius, high);
+        path.lineTo(fallX - radius, high);
+        path.quadraticTo(fallX, high, fallX, high + radius);
+        path.lineTo(fallX, low - radius);
+        path.quadraticTo(fallX, low, fallX + radius, low);
+        path.lineTo(right, low);
+    }
+
+    g.setColour(colour);
+    g.strokePath(path, juce::PathStrokeType(
+                           1.6f, juce::PathStrokeType::curved,
+                           juce::PathStrokeType::rounded));
+}
+
 class EnvelopeShapeButton : public juce::Component
 {
 public:
@@ -953,26 +1171,15 @@ public:
     {
         auto bounds = getLocalBounds();
 
-        if (hover || dragging)
+        if (dragging)
         {
-            // Only a faint hover wash, no frame: the icon itself is the button.
+            // Pressed feedback only: no hover wash, so the icon behaves like
+            // a knob, which has no hover state either.
             g.setColour(accent.withAlpha(0.12f));
             g.fillRect(bounds);
         }
 
         drawCurveIcon(g, bounds.reduced(3, 4).toFloat(), currentIndex, ascending);
-    }
-
-    void mouseEnter(const juce::MouseEvent&) override
-    {
-        hover = true;
-        repaint();
-    }
-
-    void mouseExit(const juce::MouseEvent&) override
-    {
-        hover = false;
-        repaint();
     }
 
     void mouseDown(const juce::MouseEvent&) override
@@ -1022,28 +1229,25 @@ private:
     int numChoices = 0;
     int currentIndex = 0;
     bool ascending = true;
-    bool hover = false;
     bool dragging = false;
 };
 
-// Continuous LFO curve control with curve previews at both ends and centre.
+// Continuous LFO shape control. Saw/Triangle use the curve parameter; Pulse
+// and S&H use the rounding parameter (sharp left, rounded right).
 class LfoCurveSlider : public MacroSixSlider
 {
 public:
     LfoCurveSlider(juce::AudioProcessorValueTreeState& state,
                    const juce::String& paramID)
+        : statePtr(&state), curveParamId(paramID)
     {
+        roundParamId = paramID == "lfo2Curve" ? "lfo2Round" : "lfoRound";
+
         setSliderStyle(juce::Slider::LinearHorizontal);
         setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-        setRange(-1.0, 1.0, 0.001);
-        setValue(0.0, juce::dontSendNotification);
         setDoubleClickReturnValue(true, 0.0);
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
         setInterceptsMouseClicks(true, false);
-
-        attachment =
-            std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-                state, paramID, *this);
 
         const auto shapeID = paramID == "lfo2Curve" ? "lfo2Shape" : "lfoShape";
 
@@ -1055,13 +1259,13 @@ public:
                 *shape,
                 [this](float)
                 {
-                    updateEnabled();
+                    updateMode();
                 },
                 nullptr);
             shapeAttachment->sendInitialUpdate();
         }
 
-        updateEnabled();
+        updateMode();
     }
 
     void paint(juce::Graphics& g) override
@@ -1086,20 +1290,36 @@ public:
         if (trackRight <= trackLeft)
             return;
 
-        auto drawAt = [&](float centreX, int shape, bool ascending)
+        if (roundMode)
         {
-            auto icon = juce::Rectangle<float>(0.0f, 0.0f, 14.0f, 16.0f)
-                            .withCentre({ centreX, centreY });
-            drawCurveIcon(g, icon, shape, ascending, iconColour);
-        };
+            auto drawPulseAt = [&](float centreX, bool rounded)
+            {
+                auto icon = juce::Rectangle<float>(0.0f, 0.0f, 14.0f, 16.0f)
+                                .withCentre({ centreX, centreY });
+                drawPulseIcon(g, icon, rounded, iconColour);
+            };
 
-        // Left: curved down, centre: straight, right: curved up.
-        // All three run from bottom-left to top-right, like the ADSR icons.
-        drawAt(trackLeft, 2, true);
-        drawAt(r.getCentreX(), 0, true);
-        drawAt(trackRight, 1, true);
+            // Left: sharp pulse, right: rounded pulse.
+            drawPulseAt(trackLeft, false);
+            drawPulseAt(trackRight, true);
+        }
+        else
+        {
+            auto drawAt = [&](float centreX, int shape, bool ascending)
+            {
+                auto icon = juce::Rectangle<float>(0.0f, 0.0f, 14.0f, 16.0f)
+                                .withCentre({ centreX, centreY });
+                drawCurveIcon(g, icon, shape, ascending, iconColour);
+            };
 
-        if (!active)
+            // Left: curved down, centre: straight, right: curved up.
+            // All three run from bottom-left to top-right, like the ADSR icons.
+            drawAt(trackLeft, 2, true);
+            drawAt(r.getCentreX(), 0, true);
+            drawAt(trackRight, 1, true);
+        }
+
+        if (! active)
             return;
 
         const float proportion = (float)((getValue() - getMinimum())
@@ -1128,11 +1348,30 @@ public:
     }
 
 private:
-    void updateEnabled()
+    void updateMode()
     {
-        // Curve is useful for Saw Up/Down and Triangle only.
-        const int shape = shapeParam != nullptr ? shapeParam->getIndex() : shapeIndex;
-        const bool active = shape == 1 || shape == 2 || shape == 4;
+        const int shape = shapeParam != nullptr ? shapeParam->getIndex() : 0;
+        const bool useRound = shape == 3 || shape == 5;
+        const bool active = useRound || shape == 1 || shape == 2 || shape == 4;
+
+        if (attachment == nullptr || useRound != roundMode)
+        {
+            roundMode = useRound;
+            attachment.reset();
+
+            if (roundMode)
+                setRange(0.0, 1.0, 0.001);
+            else
+                setRange(-1.0, 1.0, 0.001);
+
+            setDoubleClickReturnValue(true, 0.0);
+
+            if (statePtr != nullptr)
+                attachment = std::make_unique<
+                    juce::AudioProcessorValueTreeState::SliderAttachment>(
+                    *statePtr, roundMode ? roundParamId : curveParamId, *this);
+        }
+
         setEnabled(active);
         setInterceptsMouseClicks(active, false);
         setMouseCursor(active ? juce::MouseCursor::PointingHandCursor
@@ -1140,11 +1379,14 @@ private:
         repaint();
     }
 
+    juce::AudioProcessorValueTreeState* statePtr = nullptr;
+    juce::String curveParamId;
+    juce::String roundParamId;
+    bool roundMode = false;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>
         attachment;
     std::unique_ptr<juce::ParameterAttachment> shapeAttachment;
     juce::AudioParameterChoice* shapeParam = nullptr;
-    int shapeIndex = 0;
 };
 
 // Square push button: active state is shown with bold text and a 2px
@@ -1157,8 +1399,26 @@ public:
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
     }
 
+    // Latched toggles in the title bar are only a word with an underline, so
+    // they can be switched to "text only" without their frame. Everything
+    // else keeps the boxed look.
+    void setDrawsBox(bool shouldDrawBox)
+    {
+        drawsBox = shouldDrawBox;
+        repaint();
+    }
+
+    // Chain stage words (ER / COMP / TAPE) read like normal labels: regular
+    // weight, "on" is marked by the underline alone. Switches that should stay
+    // loud (IPS / SYNC) keep the bold-on look.
+    void setCalmText(bool shouldUseCalmText)
+    {
+        calmText = shouldUseCalmText;
+        repaint();
+    }
+
     // Momentary inverse feedback, e.g. for the kill button.
-    void flashFor(int milliseconds)
+    void flashFor(int milliseconds = 50)
     {
         flashing = true;
         repaint();
@@ -1181,23 +1441,33 @@ public:
         const auto r = getLocalBounds();
         const bool on = getToggleState();
 
+        auto font = juce::Font(juce::FontOptions(
+            juce::jmin(15.0f, (float)getHeight() * 0.85f)));
+
+        if (on && !calmText)
+            font = font.boldened();
+
         if (flashing)
         {
             g.setColour(accent);
             g.fillRect(r);
         }
 
-        g.setColour(outline);
-        g.drawRect(r, 1);
-
-        auto font = juce::Font(juce::FontOptions(
-            juce::jmin(15.0f, (float)getHeight() * 0.85f)));
-
-        if (on)
-            font = font.boldened();
+        if (drawsBox)
+        {
+            g.setColour(outline);
+            g.drawRect(r, 1);
+        }
 
         g.setFont(font);
-        g.setColour(flashing ? polytheme::background : polytheme::text);
+
+        if (flashing)
+            g.setColour(polytheme::background);
+        else if (calmText && !on)
+            g.setColour(polytheme::dimText);
+        else
+            g.setColour(polytheme::text);
+
         g.drawFittedText(getButtonText(), r.reduced(2, 0),
                          juce::Justification::centred, 1, 0.7f);
 
@@ -1214,6 +1484,138 @@ public:
 
 private:
     bool flashing = false;
+    bool drawsBox = true;
+    bool calmText = false;
+};
+
+// Panel frame shared by the modal overlays: solid background, 1px outline and
+// a 2px accent strip along the top edge. The overlay itself only paints the
+// dimmed backdrop.
+class PolyOverlayPanel : public juce::Component
+{
+public:
+    // Optional extra drawing on top of the frame (e.g. the settings panel's
+    // link underline).
+    std::function<void(juce::Graphics&)> onPaint;
+
+    // Master-FX uses a slightly darker floor than its section cards, so the
+    // framed sections stand out (see overlayFloorColour()).
+    void setDarkenedFloor(bool shouldDarken)
+    {
+        darkenedFloor = shouldDarken;
+        repaint();
+    }
+
+    juce::Colour getFloorColour() const
+    {
+        return darkenedFloor ? overlayFloorColour() : background;
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        const auto bounds = getLocalBounds();
+
+        g.setColour(getFloorColour());
+        g.fillRect(bounds);
+        g.setColour(outline);
+        g.drawRect(bounds, 1);
+        g.setColour(accent);
+        g.fillRect(bounds.getX(), bounds.getY(), bounds.getWidth(), 2);
+
+        if (onPaint != nullptr)
+            onPaint(g);
+    }
+
+private:
+    bool darkenedFloor = false;
+};
+
+// Shared output meter. The peak source is polled at 30 Hz; a clip condition
+// holds a small marker at the top for 30 ticks and the bar decays by 0.92 per
+// tick. Named PolyLevelMeter to stay clear of the local LevelMeter classes in
+// the plug-in editors.
+class PolyLevelMeter : public juce::Component, private juce::Timer
+{
+public:
+    explicit PolyLevelMeter(std::function<float()> peakSource = {})
+        : getPeak(std::move(peakSource))
+    {
+        setInterceptsMouseClicks(false, false);
+        startTimerHz(30);
+    }
+
+    ~PolyLevelMeter() override { stopTimer(); }
+
+    void paint(juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat();
+
+        const auto outer = getLocalBounds();
+        g.setColour(control);
+        g.fillRect(outer);
+        g.setColour(outline);
+        g.drawRect(outer.reduced(1), 1);
+
+        auto bar = r.reduced(3.0f);
+        const float db = juce::Decibels::gainToDecibels(displayLevel, -60.0f);
+        const float norm = juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 66.0f);
+        const float height = bar.getHeight() * norm;
+
+        // Atari theme: use the same grey as the slider fill instead of black.
+        g.setColour(polytheme::activeTheme == 1 ? juce::Colour(0xffb3b3b3) : accent);
+        g.fillRect(bar.withTop(bar.getBottom() - height));
+
+        if (clipHold > 0)
+        {
+            g.setColour(accent);
+            g.fillRect(r.getX() + 1.0f, r.getY() + 1.0f,
+                       r.getWidth() - 2.0f, 3.0f);
+        }
+    }
+
+private:
+    void timerCallback() override
+    {
+        const float peak = getPeak != nullptr ? getPeak() : 0.0f;
+        displayLevel = juce::jmax(peak, displayLevel * 0.92f);
+
+        if (peak >= 1.0f)
+            clipHold = 30;
+        else if (clipHold > 0)
+            --clipHold;
+
+        repaint();
+    }
+
+    std::function<float()> getPeak;
+    float displayLevel = 0.0f;
+    int clipHold = 0;
+};
+
+// Text button with a short, uniform inverse flash on click. Buttons that stay
+// active (toggles) are left alone; momentary buttons all animate the same way.
+class FlashTextButton : public juce::TextButton
+{
+public:
+    using juce::TextButton::TextButton;
+
+    int flashLengthMs = 50;
+
+protected:
+    void clicked() override
+    {
+        setToggleState(true, juce::dontSendNotification);
+        juce::TextButton::clicked();
+
+        juce::Component::SafePointer<FlashTextButton> safeThis(this);
+        juce::Timer::callAfterDelay(
+            flashLengthMs,
+            [safeThis]
+            {
+                if (safeThis != nullptr)
+                    safeThis->setToggleState(false, juce::dontSendNotification);
+            });
+    }
 };
 
 class MacroSixChoiceButton : public juce::TextButton
@@ -1333,16 +1735,17 @@ struct GuiSettingsTexts
     juce::String hidden      { "Hidden" };
     juce::String dragging    { "While Dragging" };
     juce::String folder      { "PRESET FOLDER" };
-    juce::String rescan      { "Rescan" };
+    juce::String rescan      { "Rescan Folder" };
     juce::String openFolder  { "Open Folder" };
-    juce::String reload      { "Reload UI" };
     juce::String close       { "Close" };
 };
+
+inline constexpr int guiSettingsSchemaVersion = 3;
 
 inline juce::String guiSettingsTextsToJson(const GuiSettingsTexts& t)
 {
     auto* root = new juce::DynamicObject();
-    root->setProperty("version", 2);
+    root->setProperty("version", guiSettingsSchemaVersion);
     root->setProperty("title", t.title);
     root->setProperty("theme", t.theme);
     root->setProperty("valueLabels", t.valueLabels);
@@ -1355,7 +1758,6 @@ inline juce::String guiSettingsTextsToJson(const GuiSettingsTexts& t)
     root->setProperty("folder", t.folder);
     root->setProperty("rescan", t.rescan);
     root->setProperty("openFolder", t.openFolder);
-    root->setProperty("reload", t.reload);
     root->setProperty("close", t.close);
     return juce::JSON::toString(juce::var(root), true);
 }
@@ -1376,9 +1778,9 @@ inline GuiSettingsTexts loadGuiSettingsTexts(const juce::File& file,
 
     if (auto* obj = parsed.getDynamicObject())
     {
-        // Older files keep the short "FOLDER" caption; rewrite them from the
-        // current defaults so the new wording applies.
-        if ((int) obj->getProperty("version") < 2)
+        // Older files keep outdated captions ("FOLDER", "Rescan"); rewrite
+        // them from the current defaults so the new wording applies.
+        if ((int) obj->getProperty("version") < guiSettingsSchemaVersion)
         {
             file.replaceWithText(guiSettingsTextsToJson(texts));
             return texts;
@@ -1404,7 +1806,6 @@ inline GuiSettingsTexts loadGuiSettingsTexts(const juce::File& file,
         take("folder", texts.folder);
         take("rescan", texts.rescan);
         take("openFolder", texts.openFolder);
-        take("reload", texts.reload);
         take("close", texts.close);
     }
 
@@ -1417,27 +1818,46 @@ public:
     explicit GuiSettingsOverlay(const GuiSettingsTexts& textsIn = {})
         : texts(textsIn)
     {
+        addAndMakeVisible(panel);
+
+        // The link underline belongs to the panel now that the link is a child
+        // of the scaled panel.
+        panel.onPaint = [this](juce::Graphics& g)
+        {
+            const auto linkArea = linkLabel.getBounds();
+            const auto linkBorder = linkLabel.getBorderSize();
+            const juce::Font linkFont(juce::FontOptions(13.0f));
+            const float textWidth = juce::GlyphArrangement::getStringWidth(
+                linkFont, linkLabel.getText());
+
+            if (textWidth > 0.0f)
+                g.fillRect((float)(linkArea.getX() + linkBorder.getLeft()),
+                           (float)linkArea.getBottom() - 1.0f, textWidth, 1.0f);
+        };
+
         title.setText(texts.title, juce::dontSendNotification);
-        styleCaptionLabel(title);
-        addAndMakeVisible(title);
+        title.setFont(juce::Font(juce::FontOptions(15.0f, juce::Font::bold)));
+        title.setColour(juce::Label::textColourId, text);
+        title.setJustificationType(juce::Justification::centredLeft);
+        panel.addAndMakeVisible(title);
 
         themeCaption.setText(texts.theme, juce::dontSendNotification);
         styleCaptionLabel(themeCaption);
-        addAndMakeVisible(themeCaption);
+        panel.addAndMakeVisible(themeCaption);
 
         numbersCaption.setText(texts.valueLabels, juce::dontSendNotification);
         styleCaptionLabel(numbersCaption);
-        addAndMakeVisible(numbersCaption);
+        panel.addAndMakeVisible(numbersCaption);
 
         folderCaption.setText(texts.folder, juce::dontSendNotification);
         styleCaptionLabel(folderCaption);
-        addAndMakeVisible(folderCaption);
+        panel.addAndMakeVisible(folderCaption);
 
         hintLabel.setText(texts.hint, juce::dontSendNotification);
         hintLabel.setFont(juce::Font(juce::FontOptions(13.0f)));
         hintLabel.setColour(juce::Label::textColourId, dimText);
         hintLabel.setJustificationType(juce::Justification::centredLeft);
-        addAndMakeVisible(hintLabel);
+        panel.addAndMakeVisible(hintLabel);
 
         auto setup = [this](juce::TextButton& button, const juce::String& text)
         {
@@ -1448,7 +1868,7 @@ public:
             button.setColour(juce::TextButton::textColourOffId, accent);
             button.setColour(juce::TextButton::textColourOnId, background);
             button.setLookAndFeel(&squareLookAndFeel());
-            addAndMakeVisible(button);
+            panel.addAndMakeVisible(button);
         };
 
         // Order: light theme first (default), then inverse, then the
@@ -1467,25 +1887,12 @@ public:
         rescanButton.onClick = [this] { if (onRescan) onRescan(); };
         openFolderButton.onClick = [this] { if (onOpenFolder) onOpenFolder(); };
 
-        reloadButton.setButtonText(texts.reload);
-
-        reloadButton.setTooltip("Reload the layout from the JSON file");
-        reloadButton.setClickingTogglesState(false);
-        addAndMakeVisible(reloadButton);
-        reloadButton.setVisible(false);
-        reloadButton.onClick = [this]
-        {
-            reloadButton.flashFor(300);
-
-            if (onReloadUi != nullptr)
-                onReloadUi();
-        };
         closeButton.setColour(juce::TextButton::textColourOffId, text);
 
         versionLabel.setJustificationType(juce::Justification::centredLeft);
         versionLabel.setFont(juce::Font(juce::FontOptions(13.0f)));
         versionLabel.setColour(juce::Label::textColourId, dimText);
-        addAndMakeVisible(versionLabel);
+        panel.addAndMakeVisible(versionLabel);
 
         linkLabel.setFont(juce::Font(juce::FontOptions(13.0f)));
         linkLabel.setColour(juce::Label::textColourId, accent);
@@ -1495,7 +1902,27 @@ public:
             if (linkUrl.isNotEmpty())
                 juce::URL(linkUrl).launchInDefaultBrowser();
         };
-        addAndMakeVisible(linkLabel);
+        panel.addAndMakeVisible(linkLabel);
+
+        // Optional open-source credits under the project link. Hidden unless a
+        // plugin supplies them, so the shared overlay stays generic.
+        creditsTitle.setFont(
+            juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));
+        creditsTitle.setColour(juce::Label::textColourId, accent);
+        creditsTitle.setJustificationType(juce::Justification::centredLeft);
+        creditsTitle.setInterceptsMouseClicks(false, false);
+        panel.addAndMakeVisible(creditsTitle);
+        creditsTitle.setVisible(false);
+
+        for (auto& line : creditLines)
+        {
+            line.setFont(juce::Font(juce::FontOptions(12.0f)));
+            line.setColour(juce::Label::textColourId, dimText);
+            line.setJustificationType(juce::Justification::centredLeft);
+            line.setInterceptsMouseClicks(false, false);
+            panel.addAndMakeVisible(line);
+            line.setVisible(false);
+        }
 
         darkButton.onClick = [this] { if (onThemeSelected) onThemeSelected(0); };
         atariButton.onClick = [this] { if (onThemeSelected) onThemeSelected(1); };
@@ -1508,14 +1935,8 @@ public:
     std::function<void(int)> onThemeSelected;
     std::function<void(int)> onNumbersModeSelected;
     std::function<void()> onClose;
-    std::function<void()> onReloadUi;
     std::function<void()> onRescan;
     std::function<void()> onOpenFolder;
-
-    void setReloadVisible(bool shouldBeVisible)
-    {
-        reloadButton.setVisible(shouldBeVisible);
-    }
 
     // Version string and project page shown at the bottom of the panel.
     void setAboutInfo(const juce::String& versionText, const juce::String& url)
@@ -1529,6 +1950,28 @@ public:
         }
     }
 
+    // Optional open-source credits, shown as a section below the project link.
+    // Pass an empty list to keep the section hidden (default for polyPlaits).
+    void setOpenSourceCredits(const juce::String& heading,
+                              const juce::StringArray& lines)
+    {
+        creditsTitle.setText(heading, juce::dontSendNotification);
+        creditsTitle.setVisible(lines.size() > 0);
+
+        creditLineCount = juce::jmin((int)creditLines.size(), lines.size());
+
+        for (int i = 0; i < (int)creditLines.size(); ++i)
+        {
+            const bool used = i < creditLineCount;
+            creditLines[(size_t)i].setText(
+                used ? lines[i] : juce::String(), juce::dontSendNotification);
+            creditLines[(size_t)i].setVisible(used);
+        }
+
+        creditsVisible = creditLineCount > 0;
+        resized();
+    }
+
     void setState(int themeIndex, int numbersMode)
     {
         darkButton.setToggleState(themeIndex == 0, juce::dontSendNotification);
@@ -1540,42 +1983,46 @@ public:
         versionLabel.setColour(juce::Label::textColourId, dimText);
         hintLabel.setColour(juce::Label::textColourId, dimText);
         linkLabel.setColour(juce::Label::textColourId, accent);
+        creditsTitle.setColour(juce::Label::textColourId, accent);
+
+        for (auto& line : creditLines)
+            line.setColour(juce::Label::textColourId, dimText);
+
         repaint();
     }
 
     void paint(juce::Graphics& g) override
     {
         g.fillAll(juce::Colours::black.withAlpha(0.6f));
-
-        auto panel = panelBounds();
-        g.setColour(background);
-        g.fillRect(panel);
-        g.setColour(outline);
-        g.drawRect(panel, 1);
-        g.setColour(accent);
-        g.fillRect(panel.getX(), panel.getY(), panel.getWidth(), 2);
-
-        const auto linkArea = linkLabel.getBounds();
-        const auto linkBorder = linkLabel.getBorderSize();
-        const juce::Font linkFont(juce::FontOptions(13.0f));
-        const float textWidth = juce::GlyphArrangement::getStringWidth(
-            linkFont, linkLabel.getText());
-
-        if (textWidth > 0.0f)
-            g.fillRect((float)(linkArea.getX() + linkBorder.getLeft()),
-                       (float)linkArea.getBottom() - 1.0f, textWidth, 1.0f);
     }
 
     void resized() override
     {
-        auto panel = panelBounds().reduced(24);
-        title.setBounds(panel.removeFromTop(18));
-        panel.removeFromTop(18);
+        constexpr float virtWidth = 520.0f;
+        const float virtHeight = creditsVisible ? 560.0f : 460.0f;
 
-        themeCaption.setBounds(panel.removeFromTop(14));
-        panel.removeFromTop(8);
+        // Same scale factor as the main page (1220 x 676), so the overlay
+        // grows and shrinks exactly with the editor content.
+        const float scale = juce::jmin((float)getWidth() / 1220.0f,
+                                       (float)getHeight() / 676.0f);
+        const int ox = juce::roundToInt(((float)getWidth() - virtWidth * scale) * 0.5f);
+        const int oy = juce::roundToInt(((float)getHeight() - virtHeight * scale) * 0.5f);
 
-        auto themeRow = panel.removeFromTop(30);
+        panel.setBounds(ox, oy, (int)virtWidth, (int)virtHeight);
+        panel.setTransform(juce::AffineTransform::scale(scale));
+        visiblePanelBounds = { ox, oy, juce::roundToInt(virtWidth * scale),
+                               juce::roundToInt(virtHeight * scale) };
+
+        auto body = juce::Rectangle<int>(0, 0, (int)virtWidth, (int)virtHeight)
+                        .reduced(24);
+
+        title.setBounds(body.removeFromTop(20));
+        body.removeFromTop(18);
+
+        themeCaption.setBounds(body.removeFromTop(14));
+        body.removeFromTop(8);
+
+        auto themeRow = body.removeFromTop(30);
         constexpr int gap = 10;
         const int themeWidth = (themeRow.getWidth() - gap * 2) / 3;
         atariButton.setBounds(themeRow.removeFromLeft(themeWidth));
@@ -1584,37 +2031,64 @@ public:
         themeRow.removeFromLeft(gap);
         darkButton.setBounds(themeRow);
 
-        panel.removeFromTop(26);
-        numbersCaption.setBounds(panel.removeFromTop(14));
-        panel.removeFromTop(8);
+        body.removeFromTop(26);
+        numbersCaption.setBounds(body.removeFromTop(14));
+        body.removeFromTop(8);
 
-        auto numbersRow = panel.removeFromTop(30);
+        auto numbersRow = body.removeFromTop(30);
         const int numbersWidth = (numbersRow.getWidth() - gap) / 2;
         hideButton.setBounds(numbersRow.removeFromLeft(numbersWidth));
         numbersRow.removeFromLeft(gap);
         dragButton.setBounds(numbersRow);
 
-        panel.removeFromTop(14);
-        hintLabel.setBounds(panel.removeFromTop(18));
+        body.removeFromTop(14);
+        hintLabel.setBounds(body.removeFromTop(18));
 
-        panel.removeFromTop(16);
-        folderCaption.setBounds(panel.removeFromTop(14));
-        panel.removeFromTop(8);
+        body.removeFromTop(16);
+        folderCaption.setBounds(body.removeFromTop(14));
+        body.removeFromTop(8);
 
-        auto folderRow = panel.removeFromTop(30);
+        auto folderRow = body.removeFromTop(30);
         const int folderWidth = (folderRow.getWidth() - gap) / 2;
         rescanButton.setBounds(folderRow.removeFromLeft(folderWidth));
         folderRow.removeFromLeft(gap);
         openFolderButton.setBounds(folderRow);
 
         // Footer pinned to the bottom with generous spacing.
-        auto closeRow = panel.removeFromBottom(30);
+        auto closeRow = body.removeFromBottom(30);
         closeButton.setBounds(closeRow.removeFromRight(120));
-        reloadButton.setBounds(closeRow.removeFromLeft(120));
 
-        panel.removeFromBottom(20);
+        if (creditsVisible)
+        {
+            body.removeFromBottom(16);
 
-        auto aboutRow = panel.removeFromBottom(46);
+            constexpr int creditLineHeight = 15;
+            constexpr int creditLineGap = 2;
+            const int creditsHeight =
+                14 + 6 + creditLineCount * creditLineHeight
+                + (creditLineCount > 0 ? (creditLineCount - 1) * creditLineGap : 0);
+
+            auto creditsBlock = body.removeFromBottom(creditsHeight);
+            creditsTitle.setBounds(creditsBlock.removeFromTop(14));
+            creditsBlock.removeFromTop(6);
+
+            for (int i = 0; i < creditLineCount; ++i)
+            {
+                creditLines[(size_t)i].setBounds(
+                    creditsBlock.removeFromTop(creditLineHeight));
+
+                if (i + 1 < creditLineCount)
+                    creditsBlock.removeFromTop(creditLineGap);
+            }
+
+            body.removeFromBottom(14);
+        }
+        else
+        {
+            body.removeFromBottom(20);
+        }
+
+        auto aboutRow = body.removeFromBottom(46);
         versionLabel.setBounds(aboutRow.removeFromTop(18));
         aboutRow.removeFromTop(4);
         linkLabel.setBounds(aboutRow.removeFromTop(18));
@@ -1622,40 +2096,264 @@ public:
 
     void mouseDown(const juce::MouseEvent& e) override
     {
-        if (!panelBounds().contains(e.getPosition()) && onClose != nullptr)
+        if (!visiblePanelBounds.contains(e.getPosition()) && onClose != nullptr)
             onClose();
     }
 
 private:
-    juce::Rectangle<int> panelBounds() const
-    {
-        return getLocalBounds().withSizeKeepingCentre(
-            juce::jmax(360, juce::jmin(520, getWidth() - 48)),
-            juce::jmax(300, juce::jmin(460, getHeight() - 48)));
-    }
+    juce::Rectangle<int> visiblePanelBounds;
 
     juce::Label title;
     juce::Label themeCaption;
     juce::Label numbersCaption;
     juce::Label folderCaption;
+    PolyOverlayPanel panel;
     juce::TextButton darkButton;
     juce::TextButton atariButton;
     juce::TextButton inverseButton;
     juce::TextButton hideButton;
     juce::TextButton dragButton;
-    juce::TextButton rescanButton;
-    juce::TextButton openFolderButton;
-    juce::TextButton closeButton;
+    FlashTextButton rescanButton;
+    FlashTextButton openFolderButton;
+    FlashTextButton closeButton;
     GuiSettingsTexts texts;
-    MacroSixPushButton reloadButton { "Reload UI" };
     juce::Label versionLabel;
     juce::Label hintLabel;
     MacroSixLinkLabel linkLabel;
     juce::String linkUrl;
+    juce::Label creditsTitle;
+    std::array<juce::Label, 6> creditLines;
+    bool creditsVisible = false;
+    int creditLineCount = 0;
 };
 
 // Two section titles side by side; the active one is underlined and the rest
 // of the row is ruled like a normal section title.
+// Vertical bar toggle for the mod matrix: dark when the slot is active, grey
+// when it is bypassed.
+class ModSlotSwitch : public juce::Button
+{
+public:
+    ModSlotSwitch() : juce::Button("Mod slot enabled")
+    {
+        setClickingTogglesState(true);
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    }
+
+    // Compact bar for the master FX group in the title bar: the vertical bar
+    // keeps a small inset above and below (mod matrix rows use 1 px).
+    void setCompactBar(bool shouldUseCompactBar)
+    {
+        compactBar = shouldUseCompactBar;
+        repaint();
+    }
+
+    void paintButton(juce::Graphics& g, bool /*highlighted*/, bool /*down*/) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        const float barWidth = juce::jmin(6.0f, r.getWidth());
+        // Mod matrix rows keep their 1 px inset; the compact master FX bar
+        // gets a slightly larger one so it reads as a bar inside the frame
+        // instead of a divider touching the top and bottom lines.
+        const float barInset = compactBar ? 4.0f : 1.0f;
+        const float barHeight = juce::jmax(1.0f, r.getHeight() - barInset * 2.0f);
+        const auto bar = juce::Rectangle<float>(
+            r.getCentreX() - barWidth * 0.5f,
+            r.getY() + barInset,
+            barWidth, barHeight);
+
+        // No hover feedback: the bar looks the same whether or not the
+        // pointer is over it, like the knobs and sliders.
+        if (getToggleState())
+            g.setColour(polytheme::text);
+        else
+            g.setColour(juce::Colour(0xffb3b3b3).withAlpha(0.55f));
+
+        g.fillRect(bar);
+    }
+
+private:
+    bool compactBar = false;
+};
+
+// Dashed placeholder that adds another row/slot to a section on demand.
+class DashedAddButton : public juce::Component,
+                        public juce::SettableTooltipClient
+{
+public:
+    DashedAddButton()
+    {
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    }
+
+    std::function<void()> onClick;
+
+    void paint(juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced(1.0f);
+        const float dashes[] = { 6.0f, 4.0f };
+
+        // Fixed grey, no hover change: the pointer must not alter the outline
+        // or the plus icon.
+        g.setColour(juce::Colour(0xffb3b3b3));
+        g.drawDashedLine(juce::Line<float>(r.getTopLeft(), r.getTopRight()),
+                         dashes, 2, 1.2f);
+        g.drawDashedLine(juce::Line<float>(r.getTopRight(), r.getBottomRight()),
+                         dashes, 2, 1.2f);
+        g.drawDashedLine(juce::Line<float>(r.getBottomRight(), r.getBottomLeft()),
+                         dashes, 2, 1.2f);
+        g.drawDashedLine(juce::Line<float>(r.getBottomLeft(), r.getTopLeft()),
+                         dashes, 2, 1.2f);
+
+        const float centreX = r.getCentreX();
+        const float centreY = r.getCentreY();
+        constexpr float arm = 13.0f;
+        constexpr float thickness = 4.0f;
+
+        g.fillRect(centreX - arm * 0.5f, centreY - thickness * 0.5f,
+                   arm, thickness);
+        g.fillRect(centreX - thickness * 0.5f, centreY - arm * 0.5f,
+                   thickness, arm);
+    }
+
+    void mouseUp(const juce::MouseEvent& e) override
+    {
+        if (e.mouseWasClicked() && onClick != nullptr)
+            onClick();
+    }
+};
+
+// Page index in a section title row. Unlike SectionTitleSwitch the whole row
+// is clickable, so the page can be changed without aiming at the number.
+class SectionPageSwitch : public juce::Component
+{
+public:
+    SectionPageSwitch()
+    {
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    }
+
+    void setPageCount(int count)
+    {
+        pageCount = juce::jmax(1, count);
+        active = juce::jlimit(0, pageCount - 1, active);
+        repaint();
+    }
+
+    void setActivePage(int index)
+    {
+        active = juce::jlimit(0, pageCount - 1, index);
+        repaint();
+    }
+
+    int getActivePage() const noexcept { return active; }
+
+    // Width of the page numbers plus their connector, used by the section
+    // title so the rule stops with the same gap as on the left.
+    float getContentWidth() const
+    {
+        if (pageCount < 2)
+            return 0.0f;
+
+        const juce::Font font(juce::FontOptions(11.0f, juce::Font::bold));
+        float totalWidth = pageGap * (float) (pageCount - 1);
+
+        for (int i = 0; i < pageCount; ++i)
+        {
+            juce::GlyphArrangement glyphs;
+            glyphs.addLineOfText(font, juce::String(i + 1), 0.0f, 0.0f);
+            totalWidth += glyphs.getBoundingBox(0, glyphs.getNumGlyphs(), true)
+                              .getWidth();
+        }
+
+        return totalWidth;
+    }
+
+    std::function<void(int)> onSelect;
+
+    void paint(juce::Graphics& g) override
+    {
+        if (pageCount < 2)
+            return;
+
+        const juce::Font font(juce::FontOptions(11.0f, juce::Font::bold));
+        g.setFont(font);
+
+        struct PageGlyphs
+        {
+            juce::GlyphArrangement glyphs;
+            juce::Rectangle<float> ink;
+        };
+
+        std::vector<PageGlyphs> pages((size_t) pageCount);
+        constexpr float gap = pageGap;
+        float totalWidth = gap * (float) (pageCount - 1);
+
+        for (int i = 0; i < pageCount; ++i)
+        {
+            auto& page = pages[(size_t) i];
+            page.glyphs.addLineOfText(font, juce::String(i + 1), 0.0f, 0.0f);
+            page.ink = page.glyphs.getBoundingBox(0, page.glyphs.getNumGlyphs(),
+                                                  true);
+            totalWidth += page.ink.getWidth();
+        }
+
+        float x = (float) getWidth() - 10.0f - totalWidth;
+        const float textCentre = (float) getHeight() * 0.5f;
+
+        for (int i = 0; i < pageCount; ++i)
+        {
+            auto& page = pages[(size_t) i];
+            const float dy = textCentre - page.ink.getCentreY();
+
+            {
+                juce::Graphics::ScopedSaveState state(g);
+                g.setColour(accent);
+                g.addTransform(juce::AffineTransform::translation(
+                    x - page.ink.getX(), dy));
+                page.glyphs.draw(g);
+            }
+
+            if (i == active)
+                g.fillRect(x, (float) getHeight() - 2.0f,
+                           page.ink.getWidth(), 2.0f);
+
+            x += page.ink.getWidth();
+
+            if (i < pageCount - 1)
+            {
+                g.setColour(outline);
+                g.drawHorizontalLine(juce::roundToInt(textCentre),
+                                     x + 4.0f, x + gap - 4.0f);
+                x += gap;
+            }
+        }
+    }
+
+    void mouseDown(const juce::MouseEvent&) override
+    {
+        if (pageCount < 2)
+            return;
+
+        // The whole title row toggles; no need to hit the number itself.
+        const int wanted = (active + 1) % pageCount;
+
+        if (wanted != active)
+        {
+            active = wanted;
+            repaint();
+
+            if (onSelect != nullptr)
+                onSelect(active);
+        }
+    }
+
+private:
+    static constexpr float pageGap = 16.0f;
+    int pageCount = 1;
+    int active = 0;
+};
+
 class SectionTitleSwitch : public juce::Component
 {
 public:
@@ -1855,10 +2553,16 @@ private:
 class MacroSixContent : public juce::Component
 {
 public:
-    void paint(juce::Graphics& g) override
+    // Optional: a double click on empty title-bar space toggles the editor's
+    // fullscreen size. Child controls consume their own mouse events, so the
+    // callback only fires on the bare background. Left unset this does nothing,
+    // which keeps the other plug-ins that share this widget unchanged.
+    std::function<void()> onTitleBarDoubleClick;
+
+    void mouseDoubleClick(const juce::MouseEvent& e) override
     {
-        g.setColour(outline);
-        g.drawHorizontalLine(56, 18.0f, (float)getWidth() - 18.0f);
+        if (e.position.y < 56.0f && onTitleBarDoubleClick != nullptr)
+            onTitleBarDoubleClick();
     }
 };
 
@@ -1972,7 +2676,7 @@ public:
     }
 };
 
-class FullscreenButton : public juce::TextButton
+class FullscreenButton : public FlashTextButton
 {
 public:
     explicit FullscreenButton(juce::AudioProcessorEditor& editorToUse)
@@ -1980,8 +2684,12 @@ public:
     {
         setButtonText("Size");
         setTooltip("Fill the screen with the editor");
-        onClick = [this] { toggle(); };
+        onClick = [this] { toggleFullscreen(); };
     }
+
+    // Public entry point so the editor can trigger it from a title-bar
+    // double click; the button itself is no longer shown.
+    void toggleFullscreen() { toggle(); }
 
 private:
     void toggle()
@@ -2005,12 +2713,14 @@ private:
             if (area.getWidth() <= 0 || area.getHeight() <= 0)
                 return;
 
+            // Use the editor's content aspect (1220 x 676) so the scaled
+            // content fills the fullscreen window to the bottom edge.
             const float scale =
-                juce::jmin((float)area.getWidth() / 1180.0f,
-                           (float)area.getHeight() / 700.0f);
+                juce::jmin((float)area.getWidth() / 1220.0f,
+                           (float)area.getHeight() / 676.0f);
 
-            editor.setSize(juce::roundToInt(1180.0f * scale),
-                           juce::roundToInt(700.0f * scale));
+            editor.setSize(juce::roundToInt(1220.0f * scale),
+                           juce::roundToInt(676.0f * scale));
             fullscreen = true;
         }
         else

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <PARAMETERS oscTriggerOrder="2" ladderOrder="2" lfoShapeOrder="2" preset="Init.xml" harmonicsOrder="2"
-            timbreOrder="2" bipolarDefaultsFixed="2" envModeOrder="3">
+            timbreOrder="2" bipolarDefaultsFixed="2" envModeOrder="3" irMixOrder="2" modMatrixOrder="14">
   <PARAM id="ampAttack" value="0.179999977350235"/>
   <PARAM id="ampDecay" value="1.025562286376953"/>
   <PARAM id="ampRelease" value="1.316031932830811"/>
@@ -56,4 +56,38 @@
   <PARAM id="morph" value="-0.2949999570846558"/>
   <PARAM id="noise" value="0.06400001049041748"/>
   <PARAM id="latch" value="0.0"/>
+  <PARAM id="ampVolume" value="1.0"/>
+  <PARAM id="masterFxEnabled" value="0.0"/>
+  <PARAM id="irEnabled" value="1.0"/>
+  <PARAM id="compEnabled" value="1.0"/>
+  <PARAM id="tapeEnabled" value="1.0"/>
+  <PARAM id="irMix" value="10.0"/>
+  <PARAM id="irPreDelay" value="15.0"/>
+  <PARAM id="irLowCut" value="53.0"/>
+  <PARAM id="compThrMid" value="-15.9"/>
+  <PARAM id="compRatioMid" value="5.1"/>
+  <PARAM id="compAttackMid" value="20.8"/>
+  <PARAM id="compReleaseMid" value="601.0"/>
+  <PARAM id="compThrSide" value="-20.3"/>
+  <PARAM id="compRatioSide" value="3.0"/>
+  <PARAM id="compAttackSide" value="15.8"/>
+  <PARAM id="compReleaseSide" value="805.0"/>
+  <PARAM id="compMakeupMid" value="1.1"/>
+  <PARAM id="compMakeupSide" value="0.0"/>
+  <PARAM id="tapeDrive" value="0.5"/>
+  <PARAM id="tapeSaturation" value="0.25"/>
+  <PARAM id="tapeBias" value="0.5"/>
+  <PARAM id="tapeInGain" value="0.0"/>
+  <PARAM id="tapeOutGain" value="15.0"/>
+  <PARAM id="wowDepth" value="0.0"/>
+  <PARAM id="wowRate" value="1.0"/>
+  <PARAM id="wowSync" value="0.0"/>
+  <PARAM id="wowDivision" value="9.0"/>
+  <PARAM id="wowVariance" value="0.0"/>
+  <PARAM id="wowDrift" value="0.0"/>
+  <PARAM id="flutterDepth" value="0.3"/>
+  <PARAM id="flutterRate" value="0.3"/>
+  <PARAM id="flutterSync" value="0.0"/>
+  <PARAM id="flutterDivision" value="10.0"/>
+  <PARAM id="tapeSpeed" value="0.0"/>
 </PARAMETERS>

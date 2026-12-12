@@ -1,9 +1,43 @@
 # polyPlaits
 
-VST3-Instrument auf Basis von Mutable Instruments **Plaits** mit
-Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.7.2**.
+VST3-/Standalone-Instrument auf Basis von Mutable Instruments **Plaits** mit
+Surge-**K35**-Filter und vollständiger Master-FX-Kette. Windows x64, JUCE 8,
+MSVC 2026. **Version 1.0**.
+
+## Änderungen 1.0
+
+- **Master FX** (`src/MasterFx.cpp/.h`): IR-Faltung, Mid/Side-Kompressor und
+  Tape-Stufe (Hysterese, 30/15-IPS-Loss-Filter, Wow/Flutter) mit eigenem
+  **MASTER FX CHAIN**-Overlay, Stage-Schaltern und Master-Bypass.
+- **10-Slot-Mod-Matrix**: Quellen `ENV Amp`, `ENV Filter`, `ENV AUX`,
+  `LFO1Ramp`, `LFO2Ramp` und die Rate-Varianten `LFO1/2`, `LFO1/4`,
+  `LFO2/2`, `LFO2/4`; neue Tape-Ziele für Drive/Sat/Bias/In/Out und
+  Wow/Flutter.
+- Quellen und Ziele heißen jetzt `Sektion/Name` (`Env/ENV Amp`,
+  `Filter/Cutoff`, `Tape/Drive`, …) und werden im Dropdown als sortierte
+  Untermenüs angezeigt. Die gespeicherten Choice-Indizes bleiben stabil,
+  damit alte Presets ihre Routings behalten.
+- **Ruhigerer Chain-Text** (`setCalmText`), kompakte Chain-Box im Overlay,
+  Init-Preset immer oben.
+- Filter-Typ-/Kompensationswechsel mit kurzem Fade statt Knacksen;
+  Saturation 0 blendet Hysterese (und DC-Blocker) aus, IPS Off den
+  Kompensations-Shelf.
+- Settings-Overlay mit Versionsanzeige, Projektlink und
+  **THANKS TO THE OPEN SOURCE FROM**-Credits; „Reload UI" entfernt.
+- Presets: Master-FX-Block in den Factory-Presets, Master aus; neue
+  Defaults für IR (10 % Mix), Tape (Bias 0.5, Output-Null bei +15 dB),
+  Flutter (Depth/Rate 0.30), IPS Off.
 
 ## Änderungen 0.7 / 0.7.2
+
+- Mod-Matrix: pro Slot ein Schalter links neben SOURCE. Inaktive Slots werden
+  grau und sind gesperrt; ihre Modulationsziele bleiben gespeichert.
+- Neue Modulationsziele `Matrix/MOD1Am` … `Matrix/MOD10Am`: Damit lässt sich
+  der Amount eines Matrix-Slots selbst modulieren (z. B. LFO → `MOD1Am`).
+- Das Fenster lässt sich jetzt bis 900 × 514 px verkleinern; das komplette
+  Layout skaliert weiterhin gleichmäßig.
+- Mod-Matrix-Migration: `modMatrixOrder` 14 (neue Tape-Ziele angehängt;
+  bestehende Choice-Indizes bleiben unverändert).
 
 - 0.7.2: Scope-Kopfzeile rechtsbündig bis an den Rahmen, Trennlinie länger
   Richtung PRE; Aux-A/D/R und LFO2-Delay/Fade zeigen dieselben Einheiten
@@ -39,8 +73,10 @@ Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.7.2**.
 
 ## Status
 
-- [x] Projektgerüst: CMake + JUCE 8.0.15, VST3
+- [x] Projektgerüst: CMake + JUCE 8.0.15, VST3 + Standalone
 - [x] Plaits-DSP (48 kHz / 24-Sample-Blöcke) eingebunden
+- [x] Master FX: IR-Faltung, Mid/Side-Kompressor, Tape mit Wow/Flutter,
+      Stage-Schalter, Master-Bypass und eigenes Overlay
 - [x] 16 Plaits-Modelle (Classic VA bis Hi-Hat) mit Harmonics/Timbre/Morph
 - [x] 1-24 Stimmen (Default 12), Unison 1-8 mit Detune 0-100 Cent,
       Amp-ADSR, Pan Spread, Master Volume
@@ -53,6 +89,7 @@ Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.7.2**.
       BP OB-Xd 12 dB und N OB-Xd 12 dB (je Standard/Pushed)
 - [x] Drive-Regler vor dem Filter (0–100, bis +18 dB, wie Pre-Gain im Surge-VCF)
 - [x] Filter-Cutoff/Resonanz/Keytrack, Filter-EG, Velocity → Cutoff
+- [x] Filter-Typ-/Kompensationswechsel mit kurzem Fade (kein Knacksen)
 - [x] Custom GUI: 5 Spalten, horizontale Slider, ADSR vertikal,
       Model-Dropdown als einspaltige Liste (Name links, Beschreibung rechts),
       Timbre-/Harmonics-/Morph-Subtext, Sättigungs-Dropdown unten in der Filter-Spalte;
@@ -74,9 +111,11 @@ Surge-**K35**-Filter. Windows x64, JUCE 8, MSVC 2026. **Version 0.7.2**.
 - [x] Latch/Kill in der VOICE HOLD-Sektion (Spalte 5): gehaltene Noten werden
       gespeichert, ein neuer Akkord nach vollständigem Loslassen ersetzt sie;
       Kill leert den Speicher
-- [x] Modmatrix: 5 Slots; Sources AT, ENV A/F/ENV AUX, LFO1, LFO2, MODW,
-      RAND, SEQ, SEQ T, VEL; Ziele u. a. Amp, Cutoff, Detune, Harmonics,
-      LFOR1/LFOR2; alphabetisch sortierte Auswahllisten
+- [x] Modmatrix: 10 Slots; Sources Ctrl/AT, Env/ENV A, Env/ENV F,
+      Env/ENV AUX, LFO/LFO1, LFO/LFO2, Ctrl/MODW, Rand/RAND, Seq/SEQ,
+      Seq/SEQ T, Ctrl/VEL sowie LFO1/2, LFO1/4, LFO2/2, LFO2/4; Ziele u. a.
+      Amp, Cutoff, Detune, Harmonics, LFO1Ramp/LFO2Ramp, Tape und
+      Matrix/MOD1Am … MOD10Am; nach Sektion gruppierte Untermenüs
 - [x] Step-Sequencer mit SeqT-Notenmodus und optionalem DAW-Sync
       (Transport + BPM-Rate)
 - [x] Amp-ADSR (A/D/S/R) zusätzlich zum Filter-ADSR
@@ -140,7 +179,23 @@ $cmake = "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\Comm
 ```
 
 Der fertige VST3-Bundle liegt unter `build/MacroSix_artefacts/Release/VST3/polyPlaits.vst3`.
-Für den gemeinsamen Ordner nach `../VST3` kopieren.
+Der Build deployt automatisch nach `../VST3/polyPlaits.vst3`.
+
+### Alte VST-Builds
+
+Mit jedem Deploy wird das vorhandene ältere Bundle gelöscht, damit nur der
+aktuelle Stand im `VST3`-Ordner liegt. Ist das Bundle gerade von der DAW
+geladen, lockt Windows die DLL: Dann wird es als `polyPlaits.vst3.old`
+beiseitegelegt (nur bei ebenfalls gelocktem `.old` mit Zeitstempel). Nicht mehr
+gelockte Altlasten werden beim nächsten Build entfernt. Nach dem Schließen der
+DAW bleiben so nur der zuletzt geladene (gelockte) Stand und der neue Build
+übrig.
+
+Manuell aufräumen (nur bei geschlossener DAW):
+
+```powershell
+Remove-Item -Recurse -Force ..\VST3\*.vst3.old*
+```
 
 
 `vendor/eurorack` ist ein Sparse-Checkout. Falls `vendor/eurorack/plaits`
@@ -250,12 +305,26 @@ Presets liegen als XML-Dateien in:
 - Fine Tuning (Default 0, -100..+100 Cent)
 - Latch (Default aus): hält gespielte Noten; Kill löscht den Latch-Speicher;
   "Kill Latch" ist als Automation-Parameter verfügbar (steigende Flanke)
-- Modmatrix: 5 × Source (None/AT/ENV A/ENV AUX/ENV F/LFO1/LFO2/MODW/RAND/SEQ/
-  SEQ T/VEL), Destination (None/Amp/Cutoff/Detune/ENV A/ENV AUX/ENV F/Fine/
-  Harmonics/LFOR1/LFOR2/Morph/Noise/Notes/Pan/Pitch/Range/Resonance/
-  Timbre/Time/Trigger), Amount −100…+100 %, Mittelstellung bei 0 markiert;
-  LFOR1/LFOR2 regeln die LFO-Rate über den vollen Parameterbereich
-  (0,01–50 Hz bei 0…100 %); die Auswahllisten werden alphabetisch sortiert
+- Modmatrix: 10 × Source (None, Ctrl/AT, Env/ENV A, Env/ENV F, Env/ENV AUX,
+  LFO/LFO1, LFO/LFO2, Ctrl/MODW, Rand/RAND, Seq/SEQ, Seq/SEQ T, Ctrl/VEL,
+  LFO/LFO1/2, LFO/LFO1/4, LFO/LFO2/2, LFO/LFO2/4), Destination (None,
+  Level/Amp, Filter/Cutoff, Env/ENV A, Env/ENV AUX, Env/ENV F, Osc/Fine,
+  Osc/Harmonics, LFO/LFO1Ramp, LFO/LFO2Ramp, Osc/Morph, Osc/Noise,
+  Seq/Notes, Level/Pan, Seq/Pitch, Seq/Range, Filter/Resonance, Osc/Timbre,
+  Seq/Time, Osc/Trigger, Tape/Drive, Tape/Sat, Tape/Bias, Tape/In, Tape/Out,
+  Tape/Wow Depth, Tape/Wow Rate, Tape/Wow Var, Tape/Wow Drift,
+  Tape/Flut Depth, Tape/Flut Rate, Matrix/MOD1Am … Matrix/MOD10Am),
+  Amount −100…+100 %, Mittelstellung bei 0 markiert;
+  LFO1Ramp/LFO2Ramp regeln die LFO-Rate über den vollen Parameterbereich
+  (0,01–50 Hz bei 0…100 %); die Auswahllisten erscheinen als nach Sektion
+  gruppierte, alphabetisch sortierte Untermenüs
+- Master FX: AMP Volume (0-2, Default 1), IR Mix (0-50 %, Default 10 %),
+  IR Pre-Delay (0-50 ms, Default 15 ms), IR Low Cut (20-1000 Hz, Default
+  53 Hz); Compressor Mid/Side mit Threshold (-30…0 dB), Ratio (1-10),
+  Attack (1-100 ms), Release (10-1000 ms) und Makeup (-12…+24 dB);
+  Tape Drive/Saturation/Bias (0-1), Tape In (-20…+20 dB), Tape Out
+  (-5…+35 dB), Wow/Flutter Depth/Rate, Wow Variance/Drift, Wow/Flutter Sync
+  und Tape Speed (Off/30 IPS/15 IPS)
 - SEQ T: löst nur bei den Zielen Notes oder Pitch eigene Noten aus; die
   Step-Werte steuern die Pitch-Offsets (±24 Halbtöne bei Amount 100 %), die
   zuletzt gespielte Taste ist der Root (ohne Taste C4). Auf anderen Zielen
@@ -370,7 +439,7 @@ Beim Modellwechsel ruft der Editor `refreshTexts()` der Sektion auf.
 |---|---|
 | `modelRow` | Modelldropdown und Pfeile (Macro OSC) |
 | `glideRow` | Glide-/Always-Schalter und Time-Regler |
-| `modMatrix` | Tabelle mit fünf Zeilen; Spaltenkoepfe aus `labels` |
+| `modMatrix` | Tabelle mit bis zu zehn Zeilen; Spaltenkoepfe aus `labels` |
 | `scope` | Zeichenflaeche |
 
 ## Gemeinsames Theme
@@ -389,8 +458,18 @@ wird per `git subtree pull` aktualisiert.
 
 - `vendor/JUCE` — JUCE 8.0.15 (AGPL)
 - `vendor/eurorack` — Plaits + stmlib (MIT), 48-kHz-DSP
-- `vendor/sst-filters` — Surge-Filter (GPL-3.0)
-- `vendor/sst-basic-blocks` — SIMD-/DSP-Basics für sst-filters (GPL-3.0)
+- `vendor/sst-filters` - Surge-Filter (GPL-3.0)
+- `vendor/sst-basic-blocks` - SIMD-/DSP-Basics für sst-filters (GPL-3.0)
+
+## Credits
+
+polyPlaits baut auf Open-Source-Arbeit auf. Das Settings-Overlay listet diese
+Projekte unter **THANKS TO THE OPEN SOURCE FROM**:
+
+- **JUCE 8** - AGPLv3 / kommerzielle JUCE-Lizenz
+- **Mutable Instruments Plaits & stmlib** - MIT
+- **Surge Synth Team sst-filters & sst-basic-blocks** - GPLv3
+- **Jatin Chowdhury - ChowTape / AnalogTapeModel** - GPLv3
 
 ## Lizenz
 

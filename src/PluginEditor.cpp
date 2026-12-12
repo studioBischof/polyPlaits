@@ -13,64 +13,6 @@ using namespace polytheme;
 using ScopeComponent = polyui::ScopeComponentT<MacroSixAudioProcessor>;
 
 
-class LevelMeter : public juce::Component, private juce::Timer
-{
-public:
-    explicit LevelMeter(MacroSixAudioProcessor& p)
-        : processor(p)
-    {
-        setInterceptsMouseClicks(false, false);
-        startTimerHz(30);
-    }
-
-    ~LevelMeter() override { stopTimer(); }
-
-    void paint(juce::Graphics& g) override
-    {
-        auto r = getLocalBounds().toFloat();
-
-        const auto outer = getLocalBounds();
-        g.setColour(control);
-        g.fillRect(outer);
-        g.setColour(outline);
-        g.drawRect(outer.reduced(1), 1);
-
-        auto bar = r.reduced(3.0f);
-        const float db = juce::Decibels::gainToDecibels(displayLevel, -60.0f);
-        const float norm = juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 66.0f);
-        const float height = bar.getHeight() * norm;
-
-        // Atari theme: use the same grey as the slider fill instead of black.
-        g.setColour(polytheme::activeTheme == 1 ? juce::Colour(0xffb3b3b3) : accent);
-        g.fillRect(bar.withTop(bar.getBottom() - height));
-
-        if (clipHold > 0)
-        {
-            g.setColour(accent);
-            g.fillRect(r.getX() + 1.0f, r.getY() + 1.0f,
-                       r.getWidth() - 2.0f, 3.0f);
-        }
-    }
-
-private:
-    void timerCallback() override
-    {
-        const float peak = processor.consumeOutputPeak();
-        displayLevel = juce::jmax(peak, displayLevel * 0.92f);
-
-        if (peak >= 1.0f)
-            clipHold = 30;
-        else if (clipHold > 0)
-            --clipHold;
-
-        repaint();
-    }
-
-    MacroSixAudioProcessor& processor;
-    float displayLevel = 0.0f;
-    int clipHold = 0;
-};
-
 MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     : AudioProcessorEditor(&p), processor(p), fullscreenButton(*this)
 {
@@ -78,7 +20,13 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     // All buttons (header, LFO, voice hold) use the square look.
     setLookAndFeel(&squareLookAndFeel());
     setResizable(true, true);
-    setResizeLimits(1040, 620, 3840, 2400);
+    // Allow a compact window; the whole 1220 x 696 layout scales uniformly.
+    setResizeLimits(900, 514, 3840, 2400);
+
+    // Only proportional scaling makes sense: without this the host could make
+    // the window wider or taller than the fixed content, leaving dead bands.
+    if (auto* constrainer = getConstrainer())
+        constrainer->setFixedAspectRatio(1220.0 / 696.0);
     setSize(1220, 696);
 
     numbersMode = juce::jlimit(
@@ -352,17 +300,23 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     ampSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     ampSection->build(uiSectionFile("amp.json"), "amp", defaultAmpSection(130));
 
+    // The main-page amp volume carries the same subtle grey highlight as the
+    // corresponding knob in the master FX overlay.
+    if (auto* ampKnob = dynamic_cast<MacroSixKnob*>(
+            ampSection->getControlForParameter("ampVolume")))
+        ampKnob->setHighlighted(true);
+
     lfoSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     lfoSection->registerComponent("lfoFreeButton", &lfoFreeButton);
     lfoSection->registerComponent("lfoModeButton", &lfoModeButton);
     lfoSection->registerComponent("lfoSyncButton", &lfoSyncButton);
-    lfoSection->build(uiSectionFile("lfo.json"), "lfo", defaultLfoSection(332, 26));
+    lfoSection->build(uiSectionFile("lfo.json"), "lfo", defaultLfoSection(332, 6));
 
     lfo2Section = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     lfo2Section->registerComponent("lfo2FreeButton", &lfo2FreeButton);
     lfo2Section->registerComponent("lfo2ModeButton", &lfo2ModeButton);
     lfo2Section->registerComponent("lfo2SyncButton", &lfo2SyncButton);
-    lfo2Section->build(uiSectionFile("lfo2.json"), "lfo2", defaultLfo2Section(332, 26));
+    lfo2Section->build(uiSectionFile("lfo2.json"), "lfo2", defaultLfo2Section(332, 6));
 
     macroOscSection = std::make_unique<UiSectionBuilder>(processor.apvts, content);
     // The model texts come from the JSON (textFrom) and are resolved here.
@@ -559,6 +513,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     presetBox.setLookAndFeel(&squareLookAndFeel());
     presetBox.setTextWhenNothingSelected("Presets");
     presetBox.setTooltip("Load preset");
+    presetBox.onShowPopup = [this] { showPresetMenu(); };
     presetBox.onChange = [this]
     {
         const auto file = selectedPresetFile();
@@ -584,7 +539,6 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     setupPresetButton(redoButton, "Redo");
     setupPresetButton(prevPresetButton, "Previous preset");
     setupPresetButton(nextPresetButton, "Next preset");
-    setupPresetButton(fullscreenButton, "Fullscreen");
 
     latchButton.setTooltip("Latch held notes");
     content.addAndMakeVisible(latchButton);
@@ -598,7 +552,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     killButton.onClick = [this]
     {
         processor.killLatchedNotes();
-        killButton.flashFor(300);
+        killButton.flashFor();
     };
 
     setupPresetButton(settingsButton, "GUI options");
@@ -606,10 +560,88 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     {
         if (settingsOverlay != nullptr)
         {
+            processor.apvts.state.setProperty("settingsOpen", true, nullptr);
             settingsOverlay->setState(currentTheme, numbersMode);
             settingsOverlay->setBounds(getLocalBounds());
             settingsOverlay->setVisible(true);
             settingsOverlay->toFront(true);
+        }
+    };
+
+    // Master FX chain section, in the header space next to the preset group.
+    // Order follows the mockup: [bar] ER (mix) > Comp > Tape ...
+    auto setupFxButton = [this](juce::Button& button, const juce::String& tip)
+    {
+        button.setTooltip(tip);
+        content.addAndMakeVisible(button);
+    };
+
+    setupFxButton(masterFxSwitch, "Enable or bypass the whole master FX chain");
+    setupFxButton(erButton, "Toggle the early reflections");
+    setupFxButton(compButton, "Toggle the master compressor");
+    setupFxButton(tapeButton, "Toggle the tape stage");
+    setupFxButton(fxEditButton, "Edit the master FX chain");
+
+    masterFxSwitch.setCompactBar(true);
+
+    erButton.setClickingTogglesState(true);
+    compButton.setClickingTogglesState(true);
+    tapeButton.setClickingTogglesState(true);
+
+    // Frameless stage switches: the frame belongs to the whole group, not to
+    // each switch. They stay bare words without any hover feedback and use
+    // the calm label weight: "on" is marked by the underline only, the same
+    // weight as the Save / Save As buttons next to them.
+    erButton.setDrawsBox(false);
+    compButton.setDrawsBox(false);
+    tapeButton.setDrawsBox(false);
+    fxEditButton.setDrawsBox(false);
+
+    erButton.setCalmText(true);
+    compButton.setCalmText(true);
+    tapeButton.setCalmText(true);
+
+    // Chain-direction chevrons between mix/comp and comp/tape.
+    content.addAndMakeVisible(fxChainArrow1);
+    content.addAndMakeVisible(fxChainArrow2);
+
+    // Frame around the whole group, plus the wash that greys the controls
+    // while the chain is bypassed.
+    content.addAndMakeVisible(masterFxFrame);
+    masterFxFrame.toBack();
+    content.addAndMakeVisible(masterFxDim);
+    masterFxDim.setVisible(false);
+
+    masterFxAttachment =
+        std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+            processor.apvts, "masterFxEnabled", masterFxSwitch);
+    erAttachment =
+        std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+            processor.apvts, "irEnabled", erButton);
+    compAttachment =
+        std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+            processor.apvts, "compEnabled", compButton);
+    tapeAttachment =
+        std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+            processor.apvts, "tapeEnabled", tapeButton);
+
+    updateMasterFxDim();
+
+    // Compact mix knob right next to the ER switch. It drives the same irMix
+    // parameter as the overlay control; the attachments keep both in sync.
+    erMixKnob = std::make_unique<MacroSixKnob>(
+        processor.apvts, "irMix", "Mix", MacroSixKnobStyle::Rotary);
+    erMixKnob->setLabelVisible(false);
+    content.addAndMakeVisible(*erMixKnob);
+
+    fxEditButton.onClick = [this]
+    {
+        if (masterFxOverlay != nullptr)
+        {
+            processor.apvts.state.setProperty("masterFxOpen", true, nullptr);
+            masterFxOverlay->setBounds(getLocalBounds());
+            masterFxOverlay->setVisible(true);
+            masterFxOverlay->toFront(true);
         }
     };
 
@@ -681,42 +713,164 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     installFactoryPresets();
     refreshPresetList();
 
-    for (int i = 0; i < 5; ++i)
+    // Source and destination choices carry "Section/Name" labels. The combo
+    // shows only the leaf name; the custom popup groups the entries as
+    // alphabetically sorted submenus. The choice index (and therefore every
+    // stored preset value) stays untouched by the display order.
+    auto setupModCombo = [this](PresetComboBox& combo,
+                                const juce::String& parameterId,
+                                const juce::String& tooltip,
+                                std::unique_ptr<juce::ParameterAttachment>& attachment)
+    {
+        combo.setColour(juce::ComboBox::backgroundColourId, control);
+        combo.setColour(juce::ComboBox::textColourId, text);
+        combo.setColour(juce::ComboBox::outlineColourId, outline);
+        combo.setColour(juce::ComboBox::arrowColourId, accent);
+        combo.setLookAndFeel(&squareLookAndFeel());
+
+        if (auto* param = dynamic_cast<juce::AudioParameterChoice*>(
+                processor.apvts.getParameter(parameterId)))
+        {
+            const auto fullNames = param->getAllValueStrings();
+
+            for (int j = 0; j < fullNames.size(); ++j)
+            {
+                const auto full = fullNames[j];
+                const auto leaf = full.contains("/")
+                                      ? full.fromFirstOccurrenceOf("/", false, false)
+                                      : full;
+                combo.addItem(leaf, j + 1);
+            }
+
+            combo.setSelectedId(param->getIndex() + 1,
+                                juce::dontSendNotification);
+
+            combo.onChange = [&combo, param]
+            {
+                const int idx = combo.getSelectedId() - 1;
+
+                if (idx >= 0 && idx < param->getAllValueStrings().size())
+                    param->setValueNotifyingHost(
+                        param->convertTo0to1((float)idx));
+            };
+
+            combo.onShowPopup = [&combo, param]
+            {
+                const auto items = param->getAllValueStrings();
+                const int selectedIndex = param->getIndex();
+
+                juce::PopupMenu menu;
+                menu.setLookAndFeel(&combo.getLookAndFeel());
+
+                struct Group
+                {
+                    juce::String name;
+                    std::vector<std::pair<juce::String, int>> items;
+                };
+
+                std::vector<Group> groups;
+                std::vector<std::pair<juce::String, int>> flatItems;
+
+                for (int j = 0; j < items.size(); ++j)
+                {
+                    const auto full = items[j];
+
+                    // "None" (and any other flat entry) stays at the top level.
+                    if (! full.contains("/"))
+                    {
+                        flatItems.emplace_back(full, j + 1);
+                        continue;
+                    }
+
+                    const auto section = full.upToFirstOccurrenceOf("/", false, false);
+                    const auto leaf = full.fromFirstOccurrenceOf("/", false, false);
+
+                    auto it = std::find_if(
+                        groups.begin(), groups.end(),
+                        [&section](const Group& g) { return g.name == section; });
+
+                    if (it == groups.end())
+                    {
+                        groups.push_back({ section, {} });
+                        it = groups.end() - 1;
+                    }
+
+                    it->items.emplace_back(leaf, j + 1);
+                }
+
+                auto byName = [](const auto& a, const auto& b)
+                {
+                    return a.first.compareIgnoreCase(b.first) < 0;
+                };
+
+                std::sort(flatItems.begin(), flatItems.end(), byName);
+                std::sort(groups.begin(), groups.end(),
+                          [](const Group& a, const Group& b)
+                          {
+                              return a.name.compareIgnoreCase(b.name) < 0;
+                          });
+
+                for (const auto& item : flatItems)
+                    menu.addItem(item.second, item.first, true,
+                                 item.second == selectedIndex + 1);
+
+                for (auto& group : groups)
+                {
+                    std::sort(group.items.begin(), group.items.end(), byName);
+
+                    juce::PopupMenu sub;
+                    sub.setLookAndFeel(&combo.getLookAndFeel());
+
+                    for (const auto& item : group.items)
+                        sub.addItem(item.second, item.first, true,
+                                    item.second == selectedIndex + 1);
+
+                    menu.addSubMenu(group.name, sub);
+                }
+
+                juce::Component::SafePointer<PresetComboBox> safeCombo(&combo);
+
+                menu.showMenuAsync(
+                    juce::PopupMenu::Options().withTargetComponent(&combo)
+                                              .withMinimumWidth(combo.getWidth()),
+                    [safeCombo](int result)
+                    {
+                        if (safeCombo == nullptr)
+                            return;
+
+                        // The custom popup bypasses ComboBox::showPopup(), so
+                        // the menu-active flag has to be reset manually.
+                        if (result > 0)
+                            safeCombo->setSelectedId(result,
+                                                     juce::sendNotificationSync);
+
+                        safeCombo->hidePopup();
+                    });
+            };
+
+            attachment = std::make_unique<juce::ParameterAttachment>(
+                *param,
+                [&combo](float newValue)
+                {
+                    combo.setSelectedId(juce::roundToInt(newValue) + 1,
+                                        juce::dontSendNotification);
+                },
+                nullptr);
+        }
+
+        combo.setTooltip(tooltip);
+        setComboTextFont(combo, 10.0f);
+        content.addAndMakeVisible(combo);
+    };
+
+    for (int i = 0; i < kModSlotCount; ++i)
     {
         const auto prefix = juce::String("mod") + juce::String(i + 1);
 
-        auto& src = modSourceBox[(size_t)i];
-        src.setColour(juce::ComboBox::backgroundColourId, control);
-        src.setColour(juce::ComboBox::textColourId, text);
-        src.setColour(juce::ComboBox::outlineColourId, outline);
-        src.setColour(juce::ComboBox::arrowColourId, accent);
-        src.setLookAndFeel(&squareLookAndFeel());
-        // The item list comes from the parameter, so UI and DSP can never differ.
-        if (auto* sourceParam = dynamic_cast<juce::AudioParameterChoice*>(
-                processor.apvts.getParameter(prefix + "Source")))
-            src.addItemList(sourceParam->getAllValueStrings(), 1);
-        src.setTooltip("Mod source");
-        setComboTextFont(src, 10.0f);
-        content.addAndMakeVisible(src);
-        modSourceAttachment[(size_t)i] =
-            std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-                processor.apvts, prefix + "Source", src);
-
-        auto& dst = modDestBox[(size_t)i];
-        dst.setColour(juce::ComboBox::backgroundColourId, control);
-        dst.setColour(juce::ComboBox::textColourId, text);
-        dst.setColour(juce::ComboBox::outlineColourId, outline);
-        dst.setColour(juce::ComboBox::arrowColourId, accent);
-        dst.setLookAndFeel(&squareLookAndFeel());
-        if (auto* destParam = dynamic_cast<juce::AudioParameterChoice*>(
-                processor.apvts.getParameter(prefix + "Dest")))
-            dst.addItemList(destParam->getAllValueStrings(), 1);
-        dst.setTooltip("Mod destination");
-        setComboTextFont(dst, 10.0f);
-        content.addAndMakeVisible(dst);
-        modDestAttachment[(size_t)i] =
-            std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-                processor.apvts, prefix + "Dest", dst);
+        setupModCombo(modSourceBox[(size_t)i], prefix + "Source",
+                      "Mod source", modSourceAttachment[(size_t)i]);
+        setupModCombo(modDestBox[(size_t)i], prefix + "Dest",
+                      "Mod destination", modDestAttachment[(size_t)i]);
 
         auto& amt = modAmountSlider[(size_t)i];
         amt.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
@@ -790,7 +944,71 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
         valueLabel.setText(amt.getTextFromValue(amt.getValue()),
                            juce::dontSendNotification);
         valueLabel.setVisible(false);
+
+        auto& slotSwitch = modSlotSwitch[(size_t)i];
+        slotSwitch.setTooltip("Enable / bypass this modulation slot");
+        content.addAndMakeVisible(slotSwitch);
+
+        if (auto* enabledParam = dynamic_cast<juce::AudioParameterBool*>(
+                processor.apvts.getParameter(prefix + "Enabled")))
+        {
+            slotSwitch.setToggleState(enabledParam->get(),
+                                      juce::dontSendNotification);
+
+            slotSwitch.onClick = [this, i, &slotSwitch, enabledParam]
+            {
+                enabledParam->setValueNotifyingHost(
+                    slotSwitch.getToggleState() ? 1.0f : 0.0f);
+                updateModSlotVisuals(i);
+            };
+
+            modSlotSwitchAttachment[(size_t)i] =
+                std::make_unique<juce::ParameterAttachment>(
+                    *enabledParam,
+                    [this, i, &slotSwitch](float newValue)
+                    {
+                        slotSwitch.setToggleState(newValue > 0.5f,
+                                                  juce::dontSendNotification);
+                        updateModSlotVisuals(i);
+                    },
+                    nullptr);
+        }
+
+        updateModSlotVisuals(i);
     }
+
+    modAddButton.setTooltip("Add modulation slot");
+    modAddButton.onClick = [this]
+    {
+        if (modVisibleSlots >= kModSlotCount)
+            return;
+
+        ++modVisibleSlots;
+        processor.apvts.state.setProperty("modSlotCount", modVisibleSlots, nullptr);
+        resized();
+    };
+    content.addAndMakeVisible(modAddButton);
+    modAddButton.setVisible(false);
+
+    modPageSwitch.setPageCount(2);
+    modPageSwitch.onSelect = [this](int index)
+    {
+        modPage = index;
+
+        // Opening the next page reveals its first slot right away.
+        const int needed = modPage * kModPageSize + 1;
+
+        if (needed > modVisibleSlots && needed <= kModSlotCount)
+        {
+            modVisibleSlots = needed;
+            processor.apvts.state.setProperty("modSlotCount",
+                                              modVisibleSlots, nullptr);
+        }
+
+        resized();
+    };
+    content.addAndMakeVisible(modPageSwitch);
+    modPageSwitch.setVisible(false);
 
     auto setupMiniHeader = [this](juce::Label& label, const juce::String& labelText)
     {
@@ -834,7 +1052,8 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     scope = std::move(scopeComponent);
     content.addAndMakeVisible(*scope);
 
-    auto meter = std::make_unique<LevelMeter>(processor);
+    auto meter = std::make_unique<polyui::PolyLevelMeter>(
+        [this] { return processor.consumeOutputPeak(); });
     levelMeter = std::move(meter);
     content.addAndMakeVisible(*levelMeter);
 
@@ -885,7 +1104,11 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     settingsOverlay->onThemeSelected = [this](int index) { setTheme(index, true); };
     settingsOverlay->onNumbersModeSelected =
         [this](int mode) { setNumbersMode(mode, true); };
-    settingsOverlay->onClose = [this] { settingsOverlay->setVisible(false); };
+    settingsOverlay->onClose = [this]
+    {
+        processor.apvts.state.setProperty("settingsOpen", false, nullptr);
+        settingsOverlay->setVisible(false);
+    };
     settingsOverlay->onRescan = [this] { refreshPresetList(); };
     settingsOverlay->onOpenFolder = [this]
     {
@@ -904,14 +1127,54 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     if (versionText.endsWith(".0"))
         versionText = versionText.dropLastCharacters(2);
 
-    settingsOverlay->setAboutInfo(juce::String("Version ") + versionText,
+    settingsOverlay->setAboutInfo(juce::String("v") + versionText,
                                   "https://github.com/studioBischof/polyPlaits");
-    settingsOverlay->onReloadUi = [this] { reloadVoicesSection(); };
-    settingsOverlay->setReloadVisible(true);
+    settingsOverlay->setOpenSourceCredits(
+        "THANKS TO THE OPEN SOURCE FROM",
+        juce::StringArray{
+            "JUCE 8 - AGPLv3 / commercial",
+            "Mutable Instruments Plaits & stmlib - MIT",
+            "Surge Synth Team sst-filters & sst-basic-blocks - GPLv3",
+            "Jatin Chowdhury - ChowTape / AnalogTapeModel - GPLv3" });
+
+    masterFxOverlay = std::make_unique<MasterFxOverlay>(
+        processor.apvts,
+        [this] { return processor.peekOutputPeak(); });
+    masterFxOverlay->onClose = [this]
+    {
+        processor.apvts.state.setProperty("masterFxOpen", false, nullptr);
+
+        if (masterFxOverlay != nullptr)
+            masterFxOverlay->setVisible(false);
+    };
+    addChildComponent(*masterFxOverlay);
+    masterFxOverlay->setVisible(false);
+
+    // Double click on empty title-bar space toggles the fullscreen size. The
+    // Size button is gone; this is the only entry point.
+    content.onTitleBarDoubleClick = [this]
+    {
+        fullscreenButton.toggleFullscreen();
+    };
 
     startTimer(150);
+    syncModMatrixSlots();
     resized();
     setTheme((int)processor.apvts.state.getProperty("theme", 1), false);
+
+    if ((bool) processor.apvts.state.getProperty("masterFxOpen", false))
+    {
+        masterFxOverlay->setBounds(getLocalBounds());
+        masterFxOverlay->setVisible(true);
+        masterFxOverlay->toFront(true);
+    }
+
+    if ((bool) processor.apvts.state.getProperty("settingsOpen", false))
+    {
+        settingsOverlay->setBounds(getLocalBounds());
+        settingsOverlay->setVisible(true);
+        settingsOverlay->toFront(true);
+    }
 
     hostStateSeen = processor.hasHostStateRestored();
 
@@ -962,6 +1225,12 @@ void MacroSixEditor::applyTheme()
         settingsOverlay->repaint();
     }
 
+    if (masterFxOverlay != nullptr)
+    {
+        styleComponentForTheme(*masterFxOverlay);
+        masterFxOverlay->repaint();
+    }
+
     // The dialog is a sibling of the content, so it needs its colours updated
     // explicitly when the theme changes.
     if (presetDialog != nullptr)
@@ -1000,7 +1269,9 @@ void MacroSixEditor::applyTheme()
     lf.setColour(juce::ComboBox::backgroundColourId, control);
     lf.setColour(juce::ComboBox::outlineColourId, outline);
     lf.setColour(juce::ComboBox::arrowColourId, accent);
-    lf.setColour(juce::PopupMenu::backgroundColourId, panel);
+    // Menus use the control surface colour rather than the darker panel, so
+    // they sit at the same brightness as the combo fields and buttons.
+    lf.setColour(juce::PopupMenu::backgroundColourId, control);
     lf.setColour(juce::PopupMenu::textColourId, text);
     lf.setColour(juce::PopupMenu::highlightedBackgroundColourId,
                  accent.withAlpha(0.18f));
@@ -1062,6 +1333,9 @@ void MacroSixEditor::applyNumbersMode()
     if (glideTimeKnob != nullptr)
         glideTimeKnob->setValuesEnabled(showValues);
 
+    if (masterFxOverlay != nullptr)
+        masterFxOverlay->setValuesEnabled(showValues);
+
     for (auto& label : modAmountValue)
         label.setVisible(false);
 }
@@ -1106,6 +1380,149 @@ juce::File MacroSixEditor::selectedPresetFile() const
         return presetFiles[(size_t)index];
 
     return {};
+}
+
+juce::String MacroSixEditor::presetKey(const juce::File& file) const
+{
+    const auto root = presetDirectory();
+
+    if (file.isAChildOf(root))
+        return file.getRelativePathFrom(root).replaceCharacter('\\', '/');
+
+    return file.getFileName();
+}
+
+void MacroSixEditor::collectPresetFiles(const juce::File& folder)
+{
+    // Folders first, then files - both alphabetical. The order here is also
+    // the order of the popup menu and of the prev/next buttons.
+    auto subFolders = folder.findChildFiles(juce::File::findDirectories, false);
+    auto files = folder.findChildFiles(juce::File::findFiles, false, "*.xml");
+
+    auto byName = [](const juce::File& a, const juce::File& b)
+    {
+        return a.getFileNameWithoutExtension().compareIgnoreCase(b.getFileNameWithoutExtension()) < 0;
+    };
+
+    std::sort(subFolders.begin(), subFolders.end(), byName);
+    std::sort(files.begin(), files.end(), byName);
+
+    for (const auto& sub : subFolders)
+        collectPresetFiles(sub);
+
+    for (const auto& file : files)
+        presetFiles.push_back(file);
+}
+
+void MacroSixEditor::addPresetFolderToMenu(const juce::File& folder,
+                                           juce::PopupMenu& menu)
+{
+    auto subFolders = folder.findChildFiles(juce::File::findDirectories, false);
+    auto files = folder.findChildFiles(juce::File::findFiles, false, "*.xml");
+
+    auto byName = [](const juce::File& a, const juce::File& b)
+    {
+        return a.getFileNameWithoutExtension().compareIgnoreCase(b.getFileNameWithoutExtension()) < 0;
+    };
+
+    std::sort(subFolders.begin(), subFolders.end(), byName);
+    std::sort(files.begin(), files.end(), byName);
+
+    // Keep the root Init preset above the folder submenus.
+    if (folder == presetDirectory())
+    {
+        for (auto it = files.begin(); it != files.end(); ++it)
+        {
+            if (it->getFileNameWithoutExtension().equalsIgnoreCase("Init"))
+            {
+                const auto index = std::find(presetFiles.begin(),
+                                             presetFiles.end(), *it)
+                                   - presetFiles.begin();
+
+                if (index < (long long)presetFiles.size())
+                {
+                    const int id = (int)index + 1;
+                    menu.addItem(id, "Init", true,
+                                 id == presetBox.getSelectedId());
+                }
+
+                files.remove((int)(it - files.begin()));
+                break;
+            }
+        }
+    }
+
+    for (const auto& sub : subFolders)
+    {
+        juce::PopupMenu childMenu;
+
+        if (sub.findChildFiles(juce::File::findFiles, true, "*.xml").isEmpty())
+        {
+            childMenu.addItem(-1, "Empty", false, false);
+        }
+        else
+        {
+            addPresetFolderToMenu(sub, childMenu);
+        }
+
+        childMenu.setLookAndFeel(&presetBox.getLookAndFeel());
+        menu.addSubMenu(sub.getFileName(), childMenu);
+    }
+
+    for (const auto& file : files)
+    {
+        const auto index = std::find(presetFiles.begin(), presetFiles.end(), file)
+                           - presetFiles.begin();
+
+        if (index >= (long long)presetFiles.size())
+            continue;
+
+        const int id = (int)index + 1;
+        menu.addItem(id, file.getFileNameWithoutExtension(), true,
+                     id == presetBox.getSelectedId());
+    }
+}
+
+void MacroSixEditor::showPresetMenu()
+{
+    juce::PopupMenu menu;
+    menu.setLookAndFeel(&presetBox.getLookAndFeel());
+    addPresetFolderToMenu(presetDirectory(), menu);
+
+    if (menu.getNumItems() == 0)
+        menu.addItem(-1, "No presets", false, false);
+
+    juce::Component::SafePointer<MacroSixEditor> safeThis(this);
+
+    menu.showMenuAsync(
+        juce::PopupMenu::Options().withTargetComponent(&presetBox)
+                                  .withMinimumWidth(presetBox.getWidth())
+                                  .withMaximumNumColumns(0),
+        [safeThis](int result)
+        {
+            if (safeThis == nullptr)
+                return;
+
+            // The base class resets its "menu active" flag in its own
+            // completion callback; do the same here, otherwise the combo
+            // cannot be reopened a second time.
+            safeThis->presetBox.hidePopup();
+
+            if (result <= 0)
+                return;
+
+            const int index = result - 1;
+
+            if (! juce::isPositiveAndBelow(index, (int)safeThis->presetFiles.size()))
+                return;
+
+            safeThis->presetBox.setSelectedId(result, juce::dontSendNotification);
+
+            const auto file = safeThis->presetFiles[(size_t)index];
+
+            if (file.existsAsFile())
+                safeThis->loadPreset(file);
+        });
 }
 
 juce::String MacroSixEditor::selectedPresetName() const
@@ -1154,6 +1571,15 @@ void MacroSixEditor::loadPresetFromFile(const juce::File& file)
 
 bool MacroSixEditor::selectPresetByName(const juce::String& fileName)
 {
+    // Prefer the relative path (folder/name.xml); fall back to the bare file
+    // name so state saved by older versions still selects the preset.
+    for (size_t i = 0; i < presetFiles.size(); ++i)
+        if (presetKey(presetFiles[i]).equalsIgnoreCase(fileName))
+        {
+            presetBox.setSelectedId((int)i + 1, juce::dontSendNotification);
+            return true;
+        }
+
     for (size_t i = 0; i < presetFiles.size(); ++i)
         if (presetFiles[i].getFileName().equalsIgnoreCase(fileName))
         {
@@ -1170,21 +1596,41 @@ void MacroSixEditor::refreshPresetList()
     const auto previous = selectedPresetFile();
     presetFiles.clear();
 
-    for (const auto& entry : presetDirectory().findChildFiles(juce::File::findFiles,
-                                                              false, "*.xml"))
-        presetFiles.push_back(entry);
+    collectPresetFiles(presetDirectory());
 
-    std::sort(presetFiles.begin(), presetFiles.end(),
-              [](const juce::File& a, const juce::File& b)
-              {
-                  return a.getFileNameWithoutExtension()
-                             .compareIgnoreCase(b.getFileNameWithoutExtension()) < 0;
-              });
+    // Init is the bank's home base: pin it to the very top of the list (and
+    // therefore of the prev/next order), even if subfolders or A-Z sorting
+    // would place it elsewhere.
+    {
+        const auto root = presetDirectory();
+
+        for (auto it = presetFiles.begin(); it != presetFiles.end(); ++it)
+        {
+            if (it->getParentDirectory() == root
+                && it->getFileNameWithoutExtension().equalsIgnoreCase("Init"))
+            {
+                const auto initFile = *it;
+                presetFiles.erase(it);
+                presetFiles.insert(presetFiles.begin(), initFile);
+                break;
+            }
+        }
+    }
 
     presetBox.clear(juce::dontSendNotification);
 
     for (size_t i = 0; i < presetFiles.size(); ++i)
-        presetBox.addItem(presetFiles[i].getFileNameWithoutExtension(), (int)i + 1);
+    {
+        const auto& file = presetFiles[i];
+        const auto key = presetKey(file);
+        // Nested presets show their folder so identical names stay distinct.
+        const auto text = key.containsChar('/')
+                              ? key.upToLastOccurrenceOf("/", false, false)
+                                    + "/"
+                                    + file.getFileNameWithoutExtension()
+                              : file.getFileNameWithoutExtension();
+        presetBox.addItem(text, (int)i + 1);
+    }
 
     presetBox.setTextWhenNothingSelected(presetFiles.empty() ? "No presets" : "Presets");
 
@@ -1203,12 +1649,22 @@ void MacroSixEditor::refreshPresetList()
         const auto stored = processor.apvts.state.getProperty("preset", "").toString();
 
         if (stored.isNotEmpty())
+        {
             for (size_t i = 0; i < presetFiles.size(); ++i)
-                if (presetFiles[i].getFileName().equalsIgnoreCase(stored))
+                if (presetKey(presetFiles[i]).equalsIgnoreCase(stored))
                 {
                     id = (int)i + 1;
                     break;
                 }
+
+            if (id == 0)
+                for (size_t i = 0; i < presetFiles.size(); ++i)
+                    if (presetFiles[i].getFileName().equalsIgnoreCase(stored))
+                    {
+                        id = (int)i + 1;
+                        break;
+                    }
+        }
     }
 
     presetBox.setSelectedId(id, juce::dontSendNotification);
@@ -1221,12 +1677,19 @@ void MacroSixEditor::refreshPresetList()
 void MacroSixEditor::applyPresetLoad(const juce::File& file,
                                      const juce::ValueTree& state, int theme)
 {
+    const bool settingsOpen =
+        (bool) processor.apvts.state.getProperty("settingsOpen", false);
+    const bool masterFxOpen =
+        (bool) processor.apvts.state.getProperty("masterFxOpen", false);
     processor.loadState(state);
+    syncModMatrixSlots();
+    processor.apvts.state.setProperty("settingsOpen", settingsOpen, nullptr);
+    processor.apvts.state.setProperty("masterFxOpen", masterFxOpen, nullptr);
     processor.apvts.state.setProperty("theme", theme, nullptr);
     processor.apvts.state.setProperty("numbersMode", numbersMode, nullptr);
     processor.clearDefaultPresetLoaded();
 
-    const auto presetName = file.getFileName();
+    const auto presetName = presetKey(file);
     processor.apvts.state.setProperty("preset", presetName, nullptr);
     selectPresetByName(presetName);
     lastPresetProperty = presetName;
@@ -1251,6 +1714,8 @@ void MacroSixEditor::loadPreset(const juce::File& file)
     state.removeProperty("theme", nullptr);
     state.removeProperty("numbersMode", nullptr);
     state.removeProperty("seqPanel", nullptr);
+    state.removeProperty("settingsOpen", nullptr);
+    state.removeProperty("masterFxOpen", nullptr);
 
     // Briefly fade out, swap the state while silent, then fade back in so a
     // preset change does not click.
@@ -1280,11 +1745,14 @@ void MacroSixEditor::writePreset(const juce::File& file)
     state.setProperty("harmonicsOrder", 2, nullptr);
     state.setProperty("timbreOrder", 2, nullptr);
     state.setProperty("bipolarDefaultsFixed", 2, nullptr);
-    state.setProperty("preset", file.getFileName(), nullptr);
+    state.setProperty("irMixOrder", 2, nullptr);
+    state.setProperty("preset", presetKey(file), nullptr);
     // Presets must not carry the theme; it is part of the plugin/DAW state.
     state.removeProperty("theme", nullptr);
     state.removeProperty("numbersMode", nullptr);
     state.removeProperty("seqPanel", nullptr);
+    state.removeProperty("settingsOpen", nullptr);
+    state.removeProperty("masterFxOpen", nullptr);
     auto xml = state.createXml();
 
     if (xml == nullptr)
@@ -1387,8 +1855,26 @@ void MacroSixEditor::showPresetDialog(const juce::String& title,
     presetDialog->focusFirstControl();
 }
 
+void MacroSixEditor::updateMasterFxDim()
+{
+    lastMasterFxOn =
+        processor.apvts.getRawParameterValue("masterFxEnabled")->load() > 0.5f;
+
+    // The frame stays up; only the controls inside the group are greyed.
+    masterFxDim.setVisible(!lastMasterFxOn);
+    masterFxDim.repaint();
+}
+
 void MacroSixEditor::timerCallback()
 {
+    syncModMatrixSlots();
+
+    const bool masterFxOn =
+        processor.apvts.getRawParameterValue("masterFxEnabled")->load() > 0.5f;
+
+    if (masterFxOn != lastMasterFxOn)
+        updateMasterFxDim();
+
     const bool lfoFree =
         processor.apvts.getRawParameterValue("lfoFree")->load() > 0.5f;
     const bool synced =
@@ -1543,16 +2029,6 @@ juce::File MacroSixEditor::voicesSectionFile() const
     return uiSectionFile("voices.json");
 }
 
-void MacroSixEditor::reloadVoicesSection()
-{
-    if (voicesSection != nullptr)
-        voicesSection->build(voicesSectionFile(), "voices", defaultVoicesSection());
-
-    resized();
-    applyNumbersMode();
-    content.repaint();
-}
-
 void MacroSixEditor::setLfoPanelMode(int mode, bool store)
 {
     lfoPanelMode = juce::jlimit(0, 1, mode);
@@ -1697,19 +2173,135 @@ void MacroSixEditor::layoutModMatrixSection(juce::Rectangle<int> frame,
     // Content spans the same 200 px as the dropdown sections (12 px inset each side).
     // Wide dropdowns, then a short gap and the amount knob right at the inner
     // edge of the frame.
-    modSourceHeader.setBounds(x - 6, y + 32, 78, 14);
-    modDestHeader.setBounds(x + 76, y + 32, 78, 14);
+    modSourceHeader.setBounds(x, y + 32, 78, 14);
+    modDestHeader.setBounds(x + 82, y + 32, 78, 14);
     // Right aligned so the final T ends where the circle ends; the label box
     // extends a few pixels past the content edge to cancel the side bearing.
     modAmountHeader.setBounds(x + 139, y + 32, 62, 14);
 
-    for (int i = 0; i < 5; ++i)
+    const int totalPages =
+        (kModSlotCount + kModPageSize - 1) / kModPageSize;
+    int pageCount = (modVisibleSlots + kModPageSize - 1) / kModPageSize;
+
+    // A full page already makes the next page available, even before its
+    // first slot exists, so the index appears as soon as page 1 is full.
+    if (modVisibleSlots < kModSlotCount
+        && modVisibleSlots % kModPageSize == 0)
+        ++pageCount;
+
+    pageCount = juce::jlimit(1, totalPages, pageCount);
+    modPage = juce::jlimit(0, pageCount - 1, modPage);
+    const int firstSlot = modPage * kModPageSize;
+    const int pageSlots = juce::jlimit(0, kModPageSize,
+                                       modVisibleSlots - firstSlot);
+
+    for (int i = 0; i < kModSlotCount; ++i)
     {
-        const int rowY = y + 50 + i * 42;
-        modSourceBox[(size_t) i].setBounds(x, rowY, 78, 28);
-        modDestBox[(size_t) i].setBounds(x + 82, rowY, 78, 28);
-        modAmountSlider[(size_t) i].setBounds(x + 172, rowY + 3, 24, 24);
-        modAmountValue[(size_t) i].setBounds(x + 162, rowY + 30, 40, 12);
+        const bool onPage = i >= firstSlot && i < firstSlot + pageSlots;
+
+        auto& src = modSourceBox[(size_t) i];
+        auto& dst = modDestBox[(size_t) i];
+        auto& amt = modAmountSlider[(size_t) i];
+        auto& value = modAmountValue[(size_t) i];
+        auto& slotSwitch = modSlotSwitch[(size_t) i];
+
+        src.setVisible(onPage);
+        dst.setVisible(onPage);
+        amt.setVisible(onPage);
+        value.setVisible(false);
+        slotSwitch.setVisible(onPage);
+
+        if (! onPage)
+            continue;
+
+        const int row = i - firstSlot;
+        const int rowY = y + 50 + row * 42;
+        // 8 px from the frame to the switch, 4 px to SOURCE. The free space
+        // comes from the gap in front of the amount knob.
+        slotSwitch.setBounds(x - 4, rowY, 6, 28);
+        src.setBounds(x + 6, rowY, 78, 28);
+        dst.setBounds(x + 88, rowY, 78, 28);
+        amt.setBounds(x + 172, rowY + 3, 24, 24);
+        value.setBounds(x + 162, rowY + 30, 40, 12);
+    }
+
+    // Only the last page can offer another row, and only while it has space.
+    const bool canAdd = modVisibleSlots < kModSlotCount
+                        && pageSlots < kModPageSize;
+    modAddButton.setVisible(canAdd);
+
+    if (canAdd)
+        modAddButton.setBounds(x, y + 50 + pageSlots * 42,
+                               frame.getWidth(), 34);
+
+    // The page index only appears once a second page actually exists.
+    const bool showPages = pageCount > 1;
+    modPageSwitch.setVisible(showPages);
+
+    if (showPages)
+    {
+        // The whole title row is clickable, not just the page numbers.
+        modPageSwitch.setBounds(frame.getX() - 12, y + 5,
+                                frame.getWidth() + 24, 14);
+        modPageSwitch.setActivePage(modPage);
+
+        // Stop the title rule with the same 8 px gap as after "MOD MATRIX".
+        modMatrixSection->setTitleLineRightInset(
+            juce::roundToInt(modPageSwitch.getContentWidth()) + 8);
+    }
+    else
+    {
+        modMatrixSection->setTitleLineRightInset(0);
+    }
+}
+
+void MacroSixEditor::updateModSlotVisuals(int index)
+{
+    if (index < 0 || index >= kModSlotCount)
+        return;
+
+    const bool on = modSlotSwitch[(size_t)index].getToggleState();
+    const float alpha = on ? 1.0f : 0.32f;
+
+    modSourceBox[(size_t)index].setAlpha(alpha);
+    modDestBox[(size_t)index].setAlpha(alpha);
+    modAmountSlider[(size_t)index].setAlpha(alpha);
+    modAmountValue[(size_t)index].setAlpha(alpha);
+
+    modSourceBox[(size_t)index].setEnabled(on);
+    modDestBox[(size_t)index].setEnabled(on);
+    modAmountSlider[(size_t)index].setEnabled(on);
+}
+
+void MacroSixEditor::syncModMatrixSlots()
+{
+    int count = juce::jlimit(1, kModSlotCount,
+                             (int) processor.apvts.state.getProperty("modSlotCount", 1));
+
+    // Presets saved before the counter existed still expose every row that is
+    // already in use.
+    for (int i = 0; i < kModSlotCount; ++i)
+    {
+        const auto prefix = juce::String("mod") + juce::String(i + 1);
+        const auto* source =
+            processor.apvts.getRawParameterValue(prefix + "Source");
+        const auto* dest =
+            processor.apvts.getRawParameterValue(prefix + "Dest");
+        const auto* amount =
+            processor.apvts.getRawParameterValue(prefix + "Amount");
+
+        if (source == nullptr || dest == nullptr || amount == nullptr)
+            continue;
+
+        if ((int) source->load() > 0 || (int) dest->load() > 0
+            || std::abs(amount->load()) > 0.0001f)
+            count = juce::jmax(count, i + 1);
+    }
+
+    if (count != modVisibleSlots)
+    {
+        modVisibleSlots = count;
+        resized();
     }
 }
 
@@ -1717,16 +2309,19 @@ void MacroSixEditor::resized()
 {
     content.setBounds(0, 0, 1220, 696);
 
+    // Anchor the fixed-size layout at the top left instead of centring it, so
+    // shrinking the window never opens a dead band above or below the content.
+    // Any spare room stays to the right/bottom.
     const float scale =
         juce::jmin((float)getWidth() / 1220.0f, (float)getHeight() / 696.0f);
-    const float offsetX = ((float)getWidth() - 1220.0f * scale) * 0.5f;
-    const float offsetY = ((float)getHeight() - 696.0f * scale) * 0.5f;
 
-    content.setTransform(
-        juce::AffineTransform::scale(scale).translated(offsetX, offsetY));
+    content.setTransform(juce::AffineTransform::scale(scale));
 
     if (settingsOverlay != nullptr)
         settingsOverlay->setBounds(getLocalBounds());
+
+    if (masterFxOverlay != nullptr)
+        masterFxOverlay->setBounds(getLocalBounds());
 
     if (presetDialog != nullptr)
         presetDialog->setBounds(getLocalBounds());
@@ -1734,53 +2329,148 @@ void MacroSixEditor::resized()
     if (modelChoice != nullptr)
         modelChoice->setPopupScale(scale);
 
-    titleLabel.setBounds(18, 12, 220, 30);
-    subtitleLabel.setBounds(20, 40, 225, 18);
-
-    if (masterVolume != nullptr)
-        masterVolume->setBounds(1220 - 268, 9, 196, 46);
+    // Header controls share one row, vertically centred in the 64 px title
+    // bar: 18 px above and 18 px below a 28 px control.
+    // 4 px of clear space between the title glyphs and the subtitle.
+    titleLabel.setBounds(18, 11, 220, 30);
+    subtitleLabel.setBounds(20, 40, 225, 14);
 
     // No caption: the slider sits at the same height as the header buttons.
     masterTitle.setVisible(false);
-    fullscreenButton.setBounds(1220 - 324, 10, 48, 28);
+
+    // Header geometry shared with the columns below: the master FX chain ends
+    // with the LFO column, and the master volume starts with the VOICES column.
+    constexpr int lfoColumnX = 738;      // same x as the LFO section
+    constexpr int voicesColumnX = 978;   // same x as the VOICES section
+    constexpr int sectionWidth = 224;
+    constexpr int settingsX = 1174;
+
+    // A horizontal MacroSixKnob draws its track 13 px inside its bounds (2 px
+    // component padding + 11 px thumb radius). Offset the control so the
+    // visible track starts exactly at the VOICES frame edge.
+    constexpr int sliderTrackInset = 13;
+    constexpr int masterSliderWidth = 196;
+
+    if (masterVolume != nullptr)
+        masterVolume->setBounds(voicesColumnX - sliderTrackInset, 17,
+                                masterSliderWidth, 46);
+
+    // [bar] ER (knob) > Comp > Tape ... — the master FX chain section, matching
+    // the LFO section's width.
+    {
+        constexpr int fxLeft = lfoColumnX;
+        constexpr int fxWidth = sectionWidth;
+        constexpr int fxY = 18;
+        constexpr int fxHeight = 28;
+        constexpr int frameInsetX = 5;
+        constexpr int tapeEditGap = 2;
+        constexpr int fxRight = fxLeft + fxWidth - frameInsetX;
+        constexpr int editWidth = 24;
+        constexpr int tapeWidth = 38;
+        constexpr int compWidth = 42;
+        constexpr int erWidth = 22;
+        constexpr int arrowWidth = 11;
+        constexpr int mixWidth = 24;
+        // Same bar width and x position as the mod-matrix row switches
+        // (12 px content inset, minus the 4 px row offset).
+        constexpr int modSwitchInsetX = 8;
+        constexpr int masterWidth = 6;
+
+        // Tape and the edit button keep their existing spacing on the right.
+        const int tapeX = fxRight - editWidth - tapeEditGap - tapeWidth;
+        fxEditButton.setBounds(fxRight - editWidth, fxY, editWidth, fxHeight);
+        tapeButton.setBounds(tapeX, fxY, tapeWidth, fxHeight);
+
+        // The chain switch lines up with the mod-matrix row switches. ER to
+        // Tape then use the remaining width with equal gaps.
+        const int switchX = fxLeft + modSwitchInsetX;
+        masterFxSwitch.setBounds(switchX, fxY, masterWidth, fxHeight);
+
+        const int chainX = switchX + masterWidth;
+        constexpr int itemWidth = erWidth + mixWidth + arrowWidth + compWidth
+                                  + arrowWidth;
+        constexpr int gapCount = 6; // switch, ER, mix, >, Comp, > -> Tape
+        const int freeSpace = tapeX - chainX - itemWidth;
+        const int gapBase = freeSpace / gapCount;
+        const int gapExtra = freeSpace % gapCount;
+        int gapIndex = 0;
+
+        int x = chainX;
+
+        auto nextGap = [&] { return gapBase + (gapIndex++ < gapExtra ? 1 : 0); };
+        auto placeFx = [&](juce::Component& comp, int width)
+        {
+            x += nextGap();
+            comp.setBounds(x, fxY, width, fxHeight);
+            x += width;
+        };
+
+        placeFx(erButton, erWidth);
+
+        // The knob circle needs a square-ish cell; centre it on the row.
+        x += nextGap();
+        if (erMixKnob != nullptr)
+            erMixKnob->setBounds(x, fxY + (fxHeight - mixWidth) / 2, mixWidth,
+                                 mixWidth);
+        x += mixWidth;
+
+        placeFx(fxChainArrow1, arrowWidth);
+        placeFx(compButton, compWidth);
+        placeFx(fxChainArrow2, arrowWidth);
+
+        masterFxFrame.setBounds(fxLeft, fxY, fxWidth, fxHeight);
+
+        // Wash the whole frame area (including the outer border on both sides),
+        // so the entire box greys out when master FX is off. Click-through.
+        masterFxDim.setBounds(fxLeft, fxY, fxWidth, fxHeight);
+        masterFxDim.toFront(false);
+    }
+
+    // The meter belongs to the master slider. Centre it in the gap between the
+    // slider's visible track end and the settings button so the spacing matches
+    // on both sides.
+    const int trackRight = voicesColumnX - sliderTrackInset + masterSliderWidth
+                           - sliderTrackInset;
+    constexpr int meterWidth = 14;
+    const int meterGap = (settingsX - trackRight - meterWidth) / 2;
 
     if (levelMeter != nullptr)
-        levelMeter->setBounds(1140, 10, 14, 28);
+        levelMeter->setBounds(trackRight + meterGap, 18, meterWidth, 28);
 
-    // Flush with the right edge of the voices column (978 + 224 = 1202).
-    settingsButton.setBounds(1174, 10, 28, 28);
+    settingsButton.setBounds(settingsX, 18, 28, 28);
 
-    // Undo/redo form their own block, clearly apart from the preset group.
+    // Undo/redo form their own block. They sit as far left as the mockup has
+    // them (right after the subtitle, which ends at x = 208) so the preset
+    // group and the master FX section get room for their full width.
     constexpr int historyButtonWidth = 28;
     constexpr int historyButtonGap = 2;
-    undoButton.setBounds(250, 10, historyButtonWidth, 28);
-    redoButton.setBounds(250 + historyButtonWidth + historyButtonGap, 10,
+    constexpr int historyX = 226;
+    undoButton.setBounds(historyX, 18, historyButtonWidth, 28);
+    redoButton.setBounds(historyX + historyButtonWidth + historyButtonGap, 18,
                          historyButtonWidth, 28);
-    undoLabel.setBounds(undoButton.getX(), 38, historyButtonWidth, 12);
-    redoLabel.setBounds(redoButton.getX(), 38, historyButtonWidth, 12);
+    undoLabel.setBounds(undoButton.getX(), 46, historyButtonWidth, 12);
+    redoLabel.setBounds(redoButton.getX(), 46, historyButtonWidth, 12);
 
     constexpr int presetWidth = 200;
     constexpr int presetNavWidth = 28;
     constexpr int presetSaveWidth = 56;
     constexpr int presetSaveAsWidth = 74;
     constexpr int presetGap = 6;
-    const int presetGroupWidth = presetWidth
-                                 + presetGap + presetNavWidth + presetGap
-                                 + presetNavWidth + presetGap + presetSaveWidth
-                                 + presetGap + presetSaveAsWidth;
-    const int presetGroupX = (1220 - presetGroupWidth) / 2;
+    // Left-anchored: the group ends at x = 716, just before the master FX
+    // section (frame from x = 738).
+    const int presetGroupX = 306;
 
     const int presetBoxX = presetGroupX;
-    presetBox.setBounds(presetBoxX, 10, presetWidth, 28);
+    presetBox.setBounds(presetBoxX, 18, presetWidth, 28);
     constexpr int presetNavGap = 2;
     const int presetNavX = presetBoxX + presetWidth + presetGap;
-    prevPresetButton.setBounds(presetNavX, 10, presetNavWidth, 28);
-    nextPresetButton.setBounds(presetNavX + presetNavWidth + presetNavGap, 10,
+    prevPresetButton.setBounds(presetNavX, 18, presetNavWidth, 28);
+    nextPresetButton.setBounds(presetNavX + presetNavWidth + presetNavGap, 18,
                                presetNavWidth, 28);
     const int presetSaveX =
         presetNavX + presetNavWidth + presetNavGap + presetNavWidth + presetGap;
-    presetSaveButton.setBounds(presetSaveX, 10, presetSaveWidth, 28);
-    presetSaveAsButton.setBounds(presetSaveX + presetSaveWidth + presetGap, 10,
+    presetSaveButton.setBounds(presetSaveX, 18, presetSaveWidth, 28);
+    presetSaveAsButton.setBounds(presetSaveX + presetSaveWidth + presetGap, 18,
                                  presetSaveAsWidth, 28);
 
     // ---- TOS grid: five columns, every frame runs down to y = 702 ----
@@ -1858,7 +2548,8 @@ void MacroSixEditor::resized()
 
     if (lfoSection != nullptr)
     {
-        lfoSection->layout({ 738, 64, 224, lfoSection->getSpec().height });
+        lfoSection->layout({ lfoColumnX, 64, sectionWidth,
+                             lfoSection->getSpec().height });
 
         if (auto* rate = lfoSection->getControlForParameter("lfoRate"))
             if (lfoDivisionKnob != nullptr)
@@ -1867,7 +2558,8 @@ void MacroSixEditor::resized()
 
     if (lfo2Section != nullptr)
     {
-        lfo2Section->layout({ 738, 64, 224, lfo2Section->getSpec().height });
+        lfo2Section->layout({ lfoColumnX, 64, sectionWidth,
+                              lfo2Section->getSpec().height });
 
         if (auto* rate = lfo2Section->getControlForParameter("lfo2Rate"))
             if (lfo2DivisionKnob != nullptr)
@@ -1875,15 +2567,19 @@ void MacroSixEditor::resized()
     }
 
     if (modMatrixSection != nullptr)
-        modMatrixSection->layout({ 738, 414, 224, modMatrixSection->getSpec().height });
+        modMatrixSection->layout({ lfoColumnX, 414, sectionWidth,
+                                   modMatrixSection->getSpec().height });
 
     // ---- Column 5: voices, hold, amp ----
     if (voicesSection != nullptr)
-        voicesSection->layout({ 978, 64, 224, voicesSection->getSpec().height });
+        voicesSection->layout({ voicesColumnX, 64, sectionWidth,
+                                voicesSection->getSpec().height });
 
     if (voiceHoldSection != nullptr)
-        voiceHoldSection->layout({ 978, 366, 224, voiceHoldSection->getSpec().height });
+        voiceHoldSection->layout({ voicesColumnX, 366, sectionWidth,
+                                   voiceHoldSection->getSpec().height });
 
     if (ampSection != nullptr)
-        ampSection->layout({ 978, 548, 224, ampSection->getSpec().height });
+        ampSection->layout({ voicesColumnX, 548, sectionWidth,
+                             ampSection->getSpec().height });
 }

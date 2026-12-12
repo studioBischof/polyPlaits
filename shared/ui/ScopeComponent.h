@@ -177,6 +177,16 @@ public:
         const int scopeMode = scopeModeFor(processor);
         const bool lfoMode = scopeMode >= 2;
 
+        // Never draw samples recorded for another source (e.g. the PRE audio
+        // trace) after switching to LFO. The audio thread clears the buffer,
+        // but the display can repaint before the next audio block arrives.
+        const int recordedSource = processor.getScopeRecordedSource();
+        const int expectedSource =
+            lfoMode ? processor.getScopeLfoIndex() : 0;
+
+        if (recordedSource >= 0 && recordedSource != expectedSource)
+            return;
+
         const double sampleRate = lfoMode ? processor.getScopeLfoSampleRate()
                                           : processor.getScopeSampleRate();
         const float frequency = juce::jmax(0.01f, processor.getScopeFrequency());
@@ -244,6 +254,9 @@ public:
             finishWelcome();
         }
 
+        // The LFO trace deliberately keeps its absolute zero line. Removing a
+        // per-window mean here would make the whole waveform drift up and down
+        // while the fade in/out changes the amplitude.
         int trigger = juce::jmax(0, count - window - 1);
 
         if (!lfoMode)
@@ -337,17 +350,10 @@ private:
 
             const auto word =
                 words[juce::Random::getSystemRandom().nextInt(words.size())];
-            juce::String spaced;
 
-            for (int i = 0; i < word.length(); ++i)
-            {
-                if (i > 0)
-                    spaced += " ";
-
-                spaced += juce::String::charToString(word[i]);
-            }
-
-            welcomeWord = spaced;
+            // No space glyphs between the letters and no extra tracking: the
+            // greeting uses the font's natural, much tighter spacing.
+            welcomeWord = word;
         }
 
         welcomeActive = true;
@@ -379,9 +385,9 @@ private:
 
         const auto bounds = welcomeGlyphPath.getBounds();
 
-        // One pass takes about 3 s, after a 3 s pause.
+        // One pass takes about 2.2 s, after a 3 s pause.
         constexpr double delayMs = 3000.0;
-        constexpr double passMs = 3000.0;
+        constexpr double passMs = 2200.0;
         const float cycle = bounds.getWidth() + plot.getWidth() + 40.0f;
 
         const double elapsed = juce::Time::getMillisecondCounterHiRes()
