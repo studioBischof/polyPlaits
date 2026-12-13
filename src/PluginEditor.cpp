@@ -668,6 +668,7 @@ MacroSixEditor::MacroSixEditor(MacroSixAudioProcessor& p)
     erMixKnob = std::make_unique<MacroSixKnob>(
         processor.apvts, "irMix", "Mix", MacroSixKnobStyle::Rotary);
     erMixKnob->setLabelVisible(false);
+    erMixKnob->setValueBelow(true);
     content.addAndMakeVisible(*erMixKnob);
 
     fxEditButton.onClick = [this]
@@ -1503,6 +1504,9 @@ void MacroSixEditor::applyNumbersMode()
 
     if (glideTimeKnob != nullptr)
         glideTimeKnob->setValuesEnabled(showValues);
+
+    if (erMixKnob != nullptr)
+        erMixKnob->setValuesEnabled(showValues);
 
     if (masterFxOverlay != nullptr)
         masterFxOverlay->setValuesEnabled(showValues);
@@ -2450,8 +2454,9 @@ void MacroSixEditor::layoutGlideRow(juce::Rectangle<int> frame)
 
     if (glideTimeKnob != nullptr)
     {
-        // Centre the circle on the button row; the caption sits below it.
-        glideTimeKnob->setBounds(frame.getX() + 150, buttonY + 1, 38, 40);
+        // Wider than before so four-digit millisecond values ("2000 ms")
+        // are not clipped in the caption below the circle.
+        glideTimeKnob->setBounds(frame.getX() + 144, buttonY + 1, 52, 40);
     }
 }
 
@@ -2725,8 +2730,10 @@ void MacroSixEditor::resized()
         // The knob circle needs a square-ish cell; centre it on the row.
         x += nextGap();
         if (erMixKnob != nullptr)
-            erMixKnob->setBounds(x, fxY + (fxHeight - mixWidth) / 2, mixWidth,
-                                 mixWidth);
+        {
+            // Keep the circle in the chain row; the value appears underneath.
+            erMixKnob->setBounds(x, fxY + 2, mixWidth, 40);
+        }
         x += mixWidth;
 
         placeFx(fxChainArrow1, arrowWidth);

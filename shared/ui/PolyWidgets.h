@@ -259,17 +259,27 @@ public:
                 slider.setDisplayScale(100.0);
                 decimals = 0;
             }
-            else if (paramID == "noise")
-            {
-                slider.setDisplayScale(100.0);
-                decimals = 0;
-            }
             else if (paramID == "tuning")
             {
                 // Stored as octaves, displayed as semitones (-24..+24).
                 slider.setDisplayScale(12.0);
                 decimals = 0;
                 slider.setShowZeroCentre(true);
+            }
+            else if (paramID == "lfoRate" || paramID == "lfo2Rate")
+            {
+                // Fine drag in 0.01 Hz steps; the text formatter shows Hz.
+                decimals = 2;
+            }
+            else if (paramID == "ampVolume")
+            {
+                // Fine drag follows the perceived gain, not the linear value.
+                slider.setNormalisedDisplay(true);
+            }
+            else if (paramID == "detune")
+            {
+                // Detune is stored in 0.1-cent steps; one decimal is enough.
+                decimals = 1;
             }
             else if (paramID == "irPreDelay")
             {
@@ -346,6 +356,24 @@ public:
         attachment =
             std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                 state, paramID, slider);
+
+        // COARSE/FINE are small rotary knobs whose value sits in a 36 px
+        // centre readout. Units do not fit there, so the editor shows the
+        // number only. The host parameter list keeps the full "st"/"ct" text.
+        if (paramID == "tuning")
+        {
+            slider.textFromValueFunction = [](double value)
+            {
+                return juce::String(juce::roundToInt(value * 12.0));
+            };
+        }
+        else if (paramID == "fineTuning")
+        {
+            slider.textFromValueFunction = [](double value)
+            {
+                return juce::String(juce::roundToInt(value));
+            };
+        }
 
         // Tape Bias defaults to 0.5. Pin the double-click target explicitly so
         // a host that cached the old 0.4 default cannot override it.

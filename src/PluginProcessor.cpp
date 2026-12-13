@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 
+#include "ParameterFormatting.h"
 #include "PlaitsModelInfo.h"
 #include "PluginEditor.h"
 
@@ -446,37 +447,37 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{"shape", 1}, "Model", plaitsModelNames(), 0));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"harmonics", 1}, "Harmonics",
         juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"timbre", 1}, "Timbre",
         juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"morph", 1}, "Morph",
         juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"noise", 1}, "Noise",
         juce::NormalisableRange<float>(-0.5f, 0.5f, 0.001f, 2.0f, true),
         0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"tuning", 1}, "Tuning",
         juce::NormalisableRange<float>(-2.0f, 2.0f, 1.0f / 12.0f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"fineTuning", 1}, "Fine Tuning",
         juce::NormalisableRange<float>(-100.0f, 100.0f, 1.0f), 0.0f));
 
     auto cutoffRange = juce::NormalisableRange<float>(20.0f, 20000.0f, 0.0f);
     cutoffRange.setSkewForCentre(1000.0f);
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"cutoff", 1}, "Cutoff", cutoffRange, 70.1f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"resonance", 1}, "Resonance",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.425f));
 
@@ -484,7 +485,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
         juce::ParameterID{"filterSubtype", 1}, "Saturation",
         juce::StringArray{"No", "Mild", "Moderate", "Heavy", "Extreme"}, 2));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"drive", 1}, "Drive",
         juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 0.0f));
 
@@ -518,67 +519,67 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
         juce::ParameterID{"diodeSubtype", 1}, "Diode Ladder Slope",
         juce::StringArray{"6 dB", "12 dB", "18 dB", "24 dB"}, 3));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"keytrack", 1}, "Keytrack",
         juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), 1.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"filterEnvAmount", 1}, "Filter EG Amount",
         juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), 0.5f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"velocityToCutoff", 1}, "Velocity to Cutoff",
         juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), 0.27f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"velocityToAmp", 1}, "Velocity to Amp",
         juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), 1.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"filterAttack", 1}, "Filter Attack",
         envTimeRange, 0.004f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"filterDecay", 1}, "Filter Decay",
         envTimeRange, 0.428f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"filterSustain", 1}, "Filter Sustain",
         juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f), 30.7f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"filterRelease", 1}, "Filter Release",
         envTimeRange, 0.204f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"ampAttack", 1}, "Amp Attack",
         envTimeRange, 0.180f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"ampDecay", 1}, "Amp Decay",
         envTimeRange, 0.076f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"ampSustain", 1}, "Amp Sustain",
         juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f), 26.8f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"ampRelease", 1}, "Amp Release",
         envTimeRange, 0.746f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"auxAttack", 1}, "Aux Attack",
         envTimeRange, 0.004f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"auxDecay", 1}, "Aux Decay",
         envTimeRange, 0.428f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"auxSustain", 1}, "Aux Sustain",
         juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f), 30.7f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"auxRelease", 1}, "Aux Release",
         envTimeRange, 0.204f));
 
@@ -607,11 +608,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
         juce::StringArray{"Sine", "Saw up", "Saw down", "Pulse", "Triangle",
                           "S&H", "Random Smooth"}, 0));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfoCurve", 1}, "LFO Curve",
         juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfoRound", 1}, "LFO Shape Rounding",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
 
@@ -633,7 +634,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
 
     auto lfoRateRange = juce::NormalisableRange<float>(0.01f, 50.0f, 0.001f);
     lfoRateRange.setSkewForCentre(1.0f);
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfoRate", 1}, "LFO Rate", lfoRateRange, 0.42f));
 
     layout.add(std::make_unique<juce::AudioParameterChoice>(
@@ -649,23 +650,23 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
                           "2/1", "1/1", "1/2", "1/4", "1/8", "1/16",
                           "1/32", "1/64", "1/128"}, 9));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfoDelay", 1}, "LFO Delay",
         juce::NormalisableRange<float>(0.0f, 7.5f, 0.01f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfoFade", 1}, "LFO Fade In",
         juce::NormalisableRange<float>(0.0f, 7.5f, 0.01f), 0.5f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfoFadeOut", 1}, "LFO Fade Out",
         juce::NormalisableRange<float>(0.0f, 7.5f, 0.01f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfoAmount", 1}, "LFO > Cutoff",
         juce::NormalisableRange<float>(-100.0f, 100.0f, 1.0f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfoToAmp", 1}, "LFO to Amp",
         juce::NormalisableRange<float>(-100.0f, 100.0f, 1.0f), 0.0f));
 
@@ -674,11 +675,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
         juce::StringArray{"Sine", "Saw up", "Saw down", "Pulse", "Triangle",
                           "S&H", "Random Smooth"}, 0));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfo2Curve", 1}, "LFO2 Curve",
         juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfo2Round", 1}, "LFO2 Shape Rounding",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
 
@@ -688,7 +689,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
 
     auto lfo2RateRange = juce::NormalisableRange<float>(0.01f, 50.0f, 0.001f);
     lfo2RateRange.setSkewForCentre(1.0f);
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfo2Rate", 1}, "LFO2 Rate", lfo2RateRange, 0.42f));
 
     layout.add(std::make_unique<juce::AudioParameterChoice>(
@@ -704,23 +705,23 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
                           "2/1", "1/1", "1/2", "1/4", "1/8", "1/16",
                           "1/32", "1/64", "1/128"}, 9));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfo2Delay", 1}, "LFO2 Delay",
         juce::NormalisableRange<float>(0.0f, 7.5f, 0.01f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfo2Fade", 1}, "LFO2 Fade In",
         juce::NormalisableRange<float>(0.0f, 7.5f, 0.01f), 0.5f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfo2FadeOut", 1}, "LFO2 Fade Out",
         juce::NormalisableRange<float>(0.0f, 7.5f, 0.01f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfo2Amount", 1}, "LFO2 > Cutoff",
         juce::NormalisableRange<float>(-100.0f, 100.0f, 1.0f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"lfo2ToAmp", 1}, "LFO2 to Amp",
         juce::NormalisableRange<float>(-100.0f, 100.0f, 1.0f), 0.0f));
 
@@ -733,7 +734,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
         juce::ParameterID{"unison", 1}, "Unison", 1, 8, 1));
 
     // Total detune spread across the unison stack, in cents.
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"detune", 1}, "Detune",
         juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f), 0.0f));
 
@@ -780,23 +781,23 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
             juce::ParameterID{ prefix + "Dest", 1 },
             "Mod " + juce::String(m) + " Dest", modDests, 0));
 
-        layout.add(std::make_unique<juce::AudioParameterFloat>(
+        layout.add(std::make_unique<polyparam::PolyFloatParameter>(
             juce::ParameterID{ prefix + "Amount", 1 },
             "Mod " + juce::String(m) + " Amount",
             juce::NormalisableRange<float>(-100.0f, 100.0f, 1.0f), 0.0f));
     }
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"gain", 1}, "Master Volume",
         juce::NormalisableRange<float>(-60.0f, 12.0f, 0.1f), -6.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"spread", 1}, "Pan Spread",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.0f));
 
     // Amp: saturating input gain of the master effect chain. Replaces the old
     // global "pan" offset; the mod-matrix "Pan" destination still exists.
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"ampVolume", 1}, "Amp Volume",
         juce::NormalisableRange<float>(0.0f, 2.0f, 0.001f), 1.0f));
 
@@ -816,96 +817,96 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
     // IR. The mix is capped at 50 % wet so the useful range (against Bitwig's
     // un-normalised IR the plugin already reaches ~30 % wet at value 12) gets
     // the full knob travel. Defaults: 10 % mix, 15 ms pre-delay, 180 Hz low cut.
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"irMix", 1}, "IR Mix",
         juce::NormalisableRange<float>(0.0f, 50.0f, 0.5f), 10.0f));
 
     // IR wet-path shaping (pre-delay in ms, low cut in Hz).
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"irPreDelay", 1}, "IR Pre-Delay",
         juce::NormalisableRange<float>(0.0f, 50.0f, 0.5f), 15.0f));
 
     auto irLowCutRange = juce::NormalisableRange<float>(20.0f, 1000.0f, 0.0f);
     irLowCutRange.setSkewForCentre(150.0f);
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"irLowCut", 1}, "IR Low Cut", irLowCutRange, 53.0f));
 
     // Compressor (mid/side).
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"compThrMid", 1}, "Comp Mid Threshold",
         juce::NormalisableRange<float>(-30.0f, 0.0f, 0.1f), -15.9f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"compRatioMid", 1}, "Comp Mid Ratio",
         juce::NormalisableRange<float>(1.0f, 10.0f, 0.1f), 5.1f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"compAttackMid", 1}, "Comp Mid Attack",
         juce::NormalisableRange<float>(1.0f, 100.0f, 0.1f), 20.8f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"compReleaseMid", 1}, "Comp Mid Release",
         juce::NormalisableRange<float>(10.0f, 1000.0f, 1.0f), 601.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"compThrSide", 1}, "Comp Side Threshold",
         juce::NormalisableRange<float>(-30.0f, 0.0f, 0.1f), -20.3f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"compRatioSide", 1}, "Comp Side Ratio",
         juce::NormalisableRange<float>(1.0f, 10.0f, 0.1f), 3.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"compAttackSide", 1}, "Comp Side Attack",
         juce::NormalisableRange<float>(1.0f, 100.0f, 0.1f), 15.8f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"compReleaseSide", 1}, "Comp Side Release",
         juce::NormalisableRange<float>(10.0f, 1000.0f, 1.0f), 805.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"compMakeupMid", 1}, "Comp Mid Makeup",
         juce::NormalisableRange<float>(-12.0f, 24.0f, 0.1f), 1.1f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"compMakeupSide", 1}, "Comp Side Makeup",
         juce::NormalisableRange<float>(-12.0f, 24.0f, 0.1f), 0.0f));
 
     // Tape.
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"tapeDrive", 1}, "Tape Drive",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.5f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"tapeSaturation", 1}, "Tape Saturation",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.25f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"tapeBias", 1}, "Tape Bias",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.5f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"tapeInGain", 1}, "Tape Input Gain",
         juce::NormalisableRange<float>(-20.0f, 20.0f, 0.5f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"tapeOutGain", 1}, "Tape Output Gain",
         juce::NormalisableRange<float>(-5.0f, 35.0f, 0.5f), 15.0f));
 
     // Wow/flutter modulation (0 = off).
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"wowDepth", 1}, "Wow Depth",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"wowRate", 1}, "Wow Rate",
         juce::NormalisableRange<float>(0.05f, 5.0f, 0.01f), 1.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"flutterDepth", 1}, "Flutter Depth",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.3f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"flutterRate", 1}, "Flutter Rate",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.01f), 0.3f));
 
@@ -920,11 +921,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
                           "2/1", "1/1", "1/2", "1/4", "1/8", "1/16",
                           "1/32", "1/64", "1/128"}, 9));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"wowVariance", 1}, "Wow Variance",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"wowDrift", 1}, "Wow Drift",
         juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
 
@@ -949,16 +950,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
     layout.add(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID{"glideAlways", 1}, "Glide Always", false));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"glideTime", 1}, "Glide Time",
         juce::NormalisableRange<float>(0.0f, 2.0f, 0.001f), 0.1f));
 
     // Buchla-style 5-step sequencer (shown behind AMP ENV).
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"seqRate", 1}, "Sequencer Rate",
         juce::NormalisableRange<float>(0.1f, 50.0f, 0.01f, 0.4f), 2.0f));
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
+    layout.add(std::make_unique<polyparam::PolyFloatParameter>(
         juce::ParameterID{"seqRange", 1}, "Sequencer Range",
         juce::NormalisableRange<float>(1.0f, 5.0f, 1.0f), 5.0f));
 
@@ -973,7 +974,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MacroSixAudioProcessor::crea
 
     for (int i = 1; i <= 5; ++i)
     {
-        layout.add(std::make_unique<juce::AudioParameterFloat>(
+        layout.add(std::make_unique<polyparam::PolyFloatParameter>(
             juce::ParameterID{"seqStep" + juce::String(i), 1},
             "Sequencer Step " + juce::String(i),
             juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f), 50.0f));

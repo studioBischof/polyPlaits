@@ -127,9 +127,9 @@ MSVC 2026. **Version 1.0.4**.
 - [x] Noise-Regler: Mitte 0, links Pink Noise (-50), rechts White Noise (+50), fein um 0,
       folgt Amp- und Filter-ADSR (Attack/Decay/Sustain/Release)
 - [x] Tuning: globales Preset-Tuning -2..+2 Oktaven, Anzeige in
-      Halbtönen (-24..+24), Default 0
+      Halbtönen (-24..+24), Default 0; im Knopf nur die Zahl
 - [x] Fine Tuning: ±100 Cent (Default 0) zum Feinstimmen
-      gegen andere Instrumente
+      gegen andere Instrumente; im Knopf nur die Zahl
 - [x] Latch/Kill in der VOICE HOLD-Sektion (Spalte 5): gehaltene Noten werden
       gespeichert, ein neuer Akkord nach vollständigem Loslassen ersetzt sie;
       Kill leert den Speicher
@@ -448,6 +448,16 @@ aus der Datei kommen Hoehe, Titel und der Inhalt.
 
 Gemeinsame Felder: `height` (Hoehe des Knotens) und `spaceBefore` (Abstand zum
 Vorgaenger).
+
+### Wertanzeige in Reglern
+
+- Slider und grosse Rotary-Regler zeigen den formatierten Wert inkl. Einheit
+  (z. B. `50.00 %`, `601 ms`, `813 Hz`).
+- Kleine Rotary-Regler (`knobRow`/`knobGrid`, z. B. COARSE/FINE) zeigen nur die
+  Zahl. Der 36-px-Wert im Knopf bietet keinen Platz fuer `st`/`ct`; die Einheit
+  steht im Titel bzw. in der Host-Parameterliste.
+- Prozentwerte stehen ohne `%`-Zeichen; die 0-100-Skala ist selbsterklaerend.
+- Die Host-Parameterliste behaelt immer die vollstaendige Einheit.
 
 `textFrom` bindet einen Text an eine dynamische Quelle; der Editor loest sie
 ueber `resolveText` auf:
