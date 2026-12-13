@@ -1520,20 +1520,50 @@ void MacroSixEditor::installFactoryPresets()
     const auto dir = presetDirectory();
 
     // Never overwrite an existing bank: only fill an empty folder.
-    if (! dir.findChildFiles(juce::File::findFiles, false, "*.xml").isEmpty())
+    if (! dir.findChildFiles(juce::File::findFiles, true, "*.xml").isEmpty())
         return;
 
-    for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
-    {
-        int size = 0;
-        const char* data =
-            BinaryData::getNamedResource(BinaryData::namedResourceList[i], size);
+    const char* data = BinaryData::MacroSixPresets_zip;
+    const int size = BinaryData::MacroSixPresets_zipSize;
 
-        if (data == nullptr || size <= 0)
+    if (data == nullptr || size <= 0)
+        return;
+
+    // The factory bank is one zip, so subfolders (and duplicate file names
+    // in different folders) survive the install.
+    juce::MemoryInputStream stream(data, (size_t) size, false);
+    juce::ZipFile zip(&stream, false);
+
+    for (int i = 0; i < zip.getNumEntries(); ++i)
+    {
+        const auto* entry = zip.getEntry(i);
+
+        if (entry == nullptr || entry->filename.endsWithChar('/'))
             continue;
 
-        const auto name = juce::File(BinaryData::originalFilenames[i]).getFileName();
-        dir.getChildFile(name).replaceWithData(data, (size_t) size);
+        auto relative = juce::String(entry->filename).replaceCharacter('\\', '/');
+
+        while (relative.startsWith("./"))
+            relative = relative.substring(2);
+
+        if (relative.startsWith("presets/"))
+            relative = relative.substring(8);
+
+        if (relative.isEmpty() || relative.startsWith("/")
+            || relative.contains(".."))
+            continue;
+
+        auto target = dir.getChildFile(relative);
+        target.getParentDirectory().createDirectory();
+
+        if (auto input = std::unique_ptr<juce::InputStream>(
+                zip.createStreamForEntry(*entry)))
+        {
+            juce::FileOutputStream output(target);
+
+            if (output.openedOk())
+                output.writeFromInputStream(*input, -1);
+        }
     }
 }
 

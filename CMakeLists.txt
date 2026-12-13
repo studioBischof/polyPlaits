@@ -48,9 +48,21 @@ if (MSVC)
     target_compile_options(plaits_dsp PRIVATE /W0 /bigobj)
 endif()
 
-file(GLOB MACROSIX_PRESET_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} "presets/*.xml")
+file(GLOB_RECURSE MACROSIX_PRESET_FILES CONFIGURE_DEPENDS
+     "${CMAKE_CURRENT_SOURCE_DIR}/presets/*.xml")
 if (MACROSIX_PRESET_FILES)
-    juce_add_binary_data(MacroSixPresets SOURCES ${MACROSIX_PRESET_FILES})
+    # Embed the preset folder as one zip so subfolders (and duplicate file
+    # names in different folders) survive the factory install.
+    set(MACROSIX_PRESET_ZIP "${CMAKE_CURRENT_BINARY_DIR}/MacroSixPresets.zip")
+    add_custom_command(
+        OUTPUT ${MACROSIX_PRESET_ZIP}
+        COMMAND ${CMAKE_COMMAND} -E tar cf ${MACROSIX_PRESET_ZIP} --format=zip .
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/presets"
+        DEPENDS ${MACROSIX_PRESET_FILES}
+        VERBATIM)
+    add_custom_target(MacroSixPresetZip DEPENDS ${MACROSIX_PRESET_ZIP})
+    juce_add_binary_data(MacroSixPresets SOURCES ${MACROSIX_PRESET_ZIP})
+    add_dependencies(MacroSixPresets MacroSixPresetZip)
 endif()
 
 # Ping-pong frame blob for the experimental "Video" GUI theme. The theme is
