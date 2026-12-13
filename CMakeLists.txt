@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MacroSix VERSION 1.0.4 LANGUAGES C CXX)
+project(MacroSix VERSION 1.0.5 LANGUAGES C CXX)
 
 # Experimental looping video background ("Video" theme). Off by default:
 # see docs/video-theme.md. Enabling it requires the packed frame blob from

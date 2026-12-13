@@ -2,7 +2,17 @@
 
 VST3-/Standalone-Instrument auf Basis von Mutable Instruments **Plaits** mit
 Surge-**K35**-Filter und vollständiger Master-FX-Kette. Windows x64, JUCE 8,
-MSVC 2026. **Version 1.0.4**.
+MSVC 2026. **Version 1.0.5**.
+
+## Änderungen 1.0.5
+
+- **Filterpegel:** +6 dB Makeup für den OB-Xd-12-dB-Bandpass; Paraphonic nutzt
+  denselben Equal-Power-Center-Gain wie Poly (kein +3-dB-Sprung mehr).
+- **Wertanzeige:** gemeinsamer Formatter für Editor und Host; Einheiten für
+  Cutoff, Drive, Amp Volume, Compressor-Zeiten, IR Low Cut und Wow/Flutter;
+  0-100-Werte ohne Prozentzeichen.
+- **Presets:** die aktuelle User-Bank ist die Factory-Bank; Einbettung als Zip,
+  damit Unterordner beim Factory-Install erhalten bleiben.
 
 ## Änderungen 1.0.4
 

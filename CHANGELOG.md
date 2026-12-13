@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.0.5 - 2026-12-13
+
+### Sound
+
+- The OB-Xd 12 dB bandpass now gets a +6 dB output makeup, so its level matches
+  the other filter types and Drive no longer has to be maxed out.
+- Paraphonic mode now uses the same equal-power centre gain as a centred poly
+  voice; switching Poly/Paraphonic no longer jumps +3 dB.
+
+### Interface
+
+- Parameter values are formatted consistently in the editor and the host:
+  cutoff in Hz, drive and amp volume in dB, compressor times in ms, IR low cut
+  in Hz, wow/flutter in Hz, ADSR 0-100, and no percent signs.
+- Coarse and Fine show numbers only inside the knob; the host parameter list
+  keeps `st`/`ct`.
+- The Glide time readout is wider, and the ER mix value appears below its knob.
+
+### Presets
+
+- The current user presets are the factory bank now. The bank is embedded as a
+  folder zip so subfolders survive the factory install.
+
+No preset-format changes; existing presets load unchanged.
+
 ## 1.0.4 - 2026-12-13
 
 ### Compatibility
