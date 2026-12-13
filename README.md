@@ -1,5 +1,10 @@
 # polyPlaits
 
+> **Superseded — no longer developed.** polyPlaits has been succeeded by
+> **KLANG**: <https://github.com/studioBischof/KLANG>, the merged successor
+> of polyBraids and polyPlaits. All current development happens there; this
+> repository stays at the 1.0.5 state for reference.
+
 A polyphonic VST3 instrument for Windows that pairs the **Plaits** macro
 oscillator from Mutable Instruments with the **Surge** filter models (K35
 ladder, vintage ladder, OB-Xd 12/24 dB, HP, BP and notch variants) and a
