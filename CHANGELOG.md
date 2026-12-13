@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.3 - 2026-12-13
+
+### Interface
+
+- Added a **Reset** button under the six theme sliders. It restores the
+  current theme's text/line/fill and background settings to their palette
+  defaults. The button is right-aligned with the "While Dragging" button, and
+  the note "Theme adjustments are saved separately from the presets." sits to
+  its left.
+- Dragging the theme sliders is now smooth: the full GUI restyle runs at most
+  ~60 times per second, the slider being dragged is no longer written back
+  mid-drag, and `gui-state.json` is written at most once per timer tick (and
+  when the editor closes) instead of on every slider step.
+
+No audio or preset-format changes.
+
 ## 1.0.2 - 2026-12-13
 
 ### Interface

@@ -1741,6 +1741,8 @@ struct GuiSettingsTexts
     juce::String brightness  { "BRIGHTNESS" };
     juce::String saturation  { "SATURATION" };
     juce::String tint        { "TINT" };
+    juce::String themeHint   { "Theme adjustments are saved separately from the presets." };
+    juce::String reset       { "Reset" };
     juce::String hidden      { "Hidden" };
     juce::String dragging    { "While Dragging" };
     juce::String folder      { "PRESET FOLDER" };
@@ -1749,7 +1751,7 @@ struct GuiSettingsTexts
     juce::String close       { "Close" };
 };
 
-inline constexpr int guiSettingsSchemaVersion = 8;
+inline constexpr int guiSettingsSchemaVersion = 9;
 
 inline juce::String guiSettingsTextsToJson(const GuiSettingsTexts& t)
 {
@@ -1768,6 +1770,8 @@ inline juce::String guiSettingsTextsToJson(const GuiSettingsTexts& t)
     root->setProperty("brightness", t.brightness);
     root->setProperty("saturation", t.saturation);
     root->setProperty("tint", t.tint);
+    root->setProperty("themeHint", t.themeHint);
+    root->setProperty("reset", t.reset);
     root->setProperty("hidden", t.hidden);
     root->setProperty("dragging", t.dragging);
     root->setProperty("folder", t.folder);
@@ -1822,6 +1826,8 @@ inline GuiSettingsTexts loadGuiSettingsTexts(const juce::File& file,
         take("brightness", texts.brightness);
         take("saturation", texts.saturation);
         take("tint", texts.tint);
+        take("themeHint", texts.themeHint);
+        take("reset", texts.reset);
         take("hidden", texts.hidden);
         take("dragging", texts.dragging);
         take("folder", texts.folder);
@@ -1833,7 +1839,8 @@ inline GuiSettingsTexts loadGuiSettingsTexts(const juce::File& file,
     return texts;
 }
 
-class GuiSettingsOverlay : public juce::Component
+class GuiSettingsOverlay : public juce::Component,
+                           private juce::Timer
 {
 public:
     explicit GuiSettingsOverlay(const GuiSettingsTexts& textsIn = {})
@@ -1879,6 +1886,15 @@ public:
         hintLabel.setColour(juce::Label::textColourId, dimText);
         hintLabel.setJustificationType(juce::Justification::centredLeft);
         panel.addAndMakeVisible(hintLabel);
+
+        // Hint and reset sit in one row below the theme sliders; the note is
+        // left-aligned while the reset button lines up with the right edge of
+        // the "While Dragging" button above.
+        styleHintLabel.setText(texts.themeHint, juce::dontSendNotification);
+        styleHintLabel.setFont(juce::Font(juce::FontOptions(12.0f)));
+        styleHintLabel.setColour(juce::Label::textColourId, dimText);
+        styleHintLabel.setJustificationType(juce::Justification::centredLeft);
+        panel.addAndMakeVisible(styleHintLabel);
 
         textStyleCaption.setText(texts.textStyle, juce::dontSendNotification);
         styleCaptionLabel(textStyleCaption);
@@ -2029,15 +2045,18 @@ public:
         setup(dragButton, texts.dragging);
         setup(rescanButton, texts.rescan);
         setup(openFolderButton, texts.openFolder);
+        setup(resetStyleButton, texts.reset);
         setup(closeButton, texts.close);
 
         rescanButton.setTooltip("Reload the preset folder");
         openFolderButton.setTooltip("Show the preset folder in the file browser");
+        resetStyleButton.setTooltip("Reset the theme colours to their defaults");
 #if POLY_VIDEO_THEME
         videoButton.setTooltip("Inverse palette with the looping video backdrop");
 #endif
         rescanButton.onClick = [this] { if (onRescan) onRescan(); };
         openFolderButton.onClick = [this] { if (onOpenFolder) onOpenFolder(); };
+        resetStyleButton.onClick = [this] { if (onResetStyle) onResetStyle(); };
 
         closeButton.setColour(juce::TextButton::textColourOffId, text);
 
@@ -2092,6 +2111,8 @@ public:
     std::function<void()> onClose;
     std::function<void()> onRescan;
     std::function<void()> onOpenFolder;
+    // Restores the six theme sliders to the defaults of the current theme.
+    std::function<void()> onResetStyle;
     // Brightness in percent (40..160), saturation in percent (0..100) and
     // tint hue in degrees; a negative hue means "Off".
     std::function<void(float, float, float)> onTextStyleChanged;
@@ -2101,11 +2122,21 @@ public:
     void setTextStyle(float brightnessPercent, float saturationPercent,
                       float tintHue)
     {
-        brightnessSlider.setValue(brightnessPercent, juce::dontSendNotification);
-        textSaturationSlider.setValue(saturationPercent,
+        // Leave the slider the user is currently dragging alone; writing it
+        // back mid-drag can fight the mouse movement.
+        if (activeValueSlider != &brightnessSlider)
+            brightnessSlider.setValue(brightnessPercent,
                                       juce::dontSendNotification);
-        tintSlider.setValue(tintHue, juce::dontSendNotification);
-        tintSlider.updateText();
+
+        if (activeValueSlider != &textSaturationSlider)
+            textSaturationSlider.setValue(saturationPercent,
+                                          juce::dontSendNotification);
+
+        if (activeValueSlider != &tintSlider)
+        {
+            tintSlider.setValue(tintHue, juce::dontSendNotification);
+            tintSlider.updateText();
+        }
     }
 
     void setBackdropStyle(float brightnessPercent, float defaultPercent,
@@ -2113,12 +2144,20 @@ public:
     {
         backdropBrightnessSlider.setDoubleClickReturnValue(true,
                                                             defaultPercent);
-        backdropBrightnessSlider.setValue(brightnessPercent,
-                                          juce::dontSendNotification);
-        backdropSaturationSlider.setValue(saturationPercent,
-                                          juce::dontSendNotification);
-        backdropTintSlider.setValue(tintHue, juce::dontSendNotification);
-        backdropTintSlider.updateText();
+
+        if (activeValueSlider != &backdropBrightnessSlider)
+            backdropBrightnessSlider.setValue(brightnessPercent,
+                                              juce::dontSendNotification);
+
+        if (activeValueSlider != &backdropSaturationSlider)
+            backdropSaturationSlider.setValue(saturationPercent,
+                                              juce::dontSendNotification);
+
+        if (activeValueSlider != &backdropTintSlider)
+        {
+            backdropTintSlider.setValue(tintHue, juce::dontSendNotification);
+            backdropTintSlider.updateText();
+        }
     }
 
     // Version string and project page shown at the bottom of the panel.
@@ -2168,6 +2207,7 @@ public:
 
         versionLabel.setColour(juce::Label::textColourId, dimText);
         hintLabel.setColour(juce::Label::textColourId, dimText);
+        styleHintLabel.setColour(juce::Label::textColourId, dimText);
         linkLabel.setColour(juce::Label::textColourId, accent);
         creditsTitle.setColour(juce::Label::textColourId, accent);
 
@@ -2277,6 +2317,13 @@ public:
                           backdropTintCaption, backdropTintSlider,
                           backdropSaturationCaption, backdropSaturationSlider);
 
+        // One row under the sliders: note on the left, reset on the right.
+        body.removeFromTop(8);
+        auto styleHintRow = body.removeFromTop(30);
+        resetStyleButton.setBounds(styleHintRow.removeFromRight(110));
+        styleHintRow.removeFromRight(gap);
+        styleHintLabel.setBounds(styleHintRow);
+
         body.removeFromTop(14);
         numbersCaption.setBounds(body.removeFromTop(14));
         body.removeFromTop(8);
@@ -2353,21 +2400,58 @@ private:
     {
         updateActiveValue();
 
-        if (onTextStyleChanged != nullptr)
-            onTextStyleChanged((float) brightnessSlider.getValue(),
-                               (float) textSaturationSlider.getValue(),
-                               (float) tintSlider.getValue());
+        // Coalesce bursts of slider steps: the full theme restyle is too
+        // expensive to run on every mouse event. The timer applies the latest
+        // values at ~60 Hz instead.
+        textStylePending = true;
+
+        if (! isTimerRunning())
+            startTimerHz(60);
     }
 
     void notifyBackdropStyle()
     {
         updateActiveValue();
 
-        if (onBackdropStyleChanged != nullptr)
-            onBackdropStyleChanged(
-                (float) backdropBrightnessSlider.getValue(),
-                (float) backdropSaturationSlider.getValue(),
-                (float) backdropTintSlider.getValue());
+        backdropStylePending = true;
+
+        if (! isTimerRunning())
+            startTimerHz(60);
+    }
+
+    void timerCallback() override
+    {
+        if (textStylePending)
+        {
+            textStylePending = false;
+
+            if (onTextStyleChanged != nullptr)
+                onTextStyleChanged((float) brightnessSlider.getValue(),
+                                   (float) textSaturationSlider.getValue(),
+                                   (float) tintSlider.getValue());
+        }
+
+        if (backdropStylePending)
+        {
+            backdropStylePending = false;
+
+            if (onBackdropStyleChanged != nullptr)
+                onBackdropStyleChanged(
+                    (float) backdropBrightnessSlider.getValue(),
+                    (float) backdropSaturationSlider.getValue(),
+                    (float) backdropTintSlider.getValue());
+        }
+
+        if (! textStylePending && ! backdropStylePending)
+            stopTimer();
+    }
+
+    // Applies the last pending step immediately (used on mouse-up so the final
+    // value is never dropped when the drag ends between two timer ticks).
+    void flushPendingStyle()
+    {
+        if (textStylePending || backdropStylePending)
+            timerCallback();
     }
 
     void beginValueDisplay(MacroSixSlider& slider, juce::Label& label,
@@ -2383,6 +2467,8 @@ private:
 
     void endValueDisplay()
     {
+        flushPendingStyle();
+
         if (activeValueLabel != nullptr)
             activeValueLabel->setText(activeValueTitle,
                                       juce::dontSendNotification);
@@ -2440,10 +2526,12 @@ private:
     MacroSixSlider backdropSaturationSlider;
     FlashTextButton rescanButton;
     FlashTextButton openFolderButton;
+    FlashTextButton resetStyleButton;
     FlashTextButton closeButton;
     GuiSettingsTexts texts;
     juce::Label versionLabel;
     juce::Label hintLabel;
+    juce::Label styleHintLabel;
     MacroSixLinkLabel linkLabel;
     juce::String linkUrl;
     juce::Label creditsTitle;
@@ -2451,6 +2539,8 @@ private:
     bool creditsVisible = false;
     int creditLineCount = 0;
     bool adjustingStyle = false;
+    bool textStylePending = false;
+    bool backdropStylePending = false;
     MacroSixSlider* activeValueSlider = nullptr;
     juce::Label* activeValueLabel = nullptr;
     juce::String activeValueTitle;

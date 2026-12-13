@@ -2,7 +2,21 @@
 
 VST3-/Standalone-Instrument auf Basis von Mutable Instruments **Plaits** mit
 Surge-**K35**-Filter und vollständiger Master-FX-Kette. Windows x64, JUCE 8,
-MSVC 2026. **Version 1.0**.
+MSVC 2026. **Version 1.0.3**.
+
+## Änderungen 1.0.3
+
+- **Reset** unter den sechs Theme-Reglern: setzt TEXT + LINES + FILLS und
+  BACKGROUND des aktuellen Themes auf die Palette-Defaults zurück, indem die
+  gespeicherten `textBrightness`/`textSaturation`/`textTint`- und
+  `backdropBrightness`/`backdropSaturation`/`backdropTint`-Keys des Themes
+  entfernt werden. Der Button fluchtet rechts mit „While Dragging"; links
+  steht der Hinweis „Theme adjustments are saved separately from the presets."
+- **Flüssiges Ziehen** der Theme-Regler: `GuiSettingsOverlay` bündelt
+  Slider-Schritte und wendet den Theme-Restyle höchstens ~60×/s an; der aktiv
+  gezogene Regler wird während des Drags nicht mehr zurückgeschrieben.
+  `gui-state.json` wird nur noch einmal pro Timer-Tick (150 ms) und beim
+  Schließen des Editors geschrieben, nicht pro Slider-Schritt.
 
 ## Änderungen 1.0
 
@@ -366,8 +380,9 @@ Eine Datei pro Sektion: `voices`, `filter`, `filterEnv`, `auxEnv`, `ampEnv`,
 `glide`, `lfo`, `lfo2`, `voiceHold`, `amp`, `macroOsc`, `modMatrix`,
 `filterMods`, `scope`. Dazu kommt
 `settings.json` mit den Texten des Optionen-Dialogs (`title`, `theme`,
-`valueLabels`, `hint`, `atari`, `inverse`, `dark`, `hidden`, `dragging`,
-`folder`, `rescan`, `openFolder`, `reload`, `close`); fehlende Eintraege
+`valueLabels`, `hint`, `atari`, `inverse`, `video`, `dark`, `textStyle`,
+`backdrop`, `brightness`, `saturation`, `tint`, `themeHint`, `reset`, `hidden`,
+`dragging`, `folder`, `rescan`, `openFolder`, `close`); fehlende Eintraege
 werden durch die Defaults ersetzt.
 
 Verhalten:
@@ -375,7 +390,8 @@ Verhalten:
 - Fehlt eine Datei, wird sie beim Start aus der eingebauten Default-Spec
   geschrieben.
 - Dateien mit aelterer `version` (aktuell 41) werden ueberschrieben.
-- **Reload UI** im Optionen-Dialog liest `voices.json` neu, ohne Neustart.
+- Eine aeltere `settings.json`-Version wird beim Start mit den aktuellen
+  Default-Texten neu geschrieben (aktuell Schema 9).
 - Theme und Zahlenmodus gehoeren zum Plugin-State, nicht in die Sektionen.
 - Keine Style-Overrides: Schriftgroessen, Farben und Reglergroessen sind fest
   im Code (11 px fett fuer Titel, 13 px fuer Beschreibungen; Regler 47 px,
