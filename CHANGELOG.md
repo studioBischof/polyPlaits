@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.4 - 2026-12-13
+
+### Compatibility
+
+- polyPlaits now has its own VST3 class ID (`PPla`) instead of sharing
+  polyBraids' ID (`PBrD`). Hosts can distinguish the two plugins reliably and
+  both can be installed and used side by side.
+- Projects that used polyPlaits 1.0.3 or earlier must insert the plugin once
+  again after updating. Preset files are not affected and load unchanged.
+
+No audio, preset-format or layout changes.
+
 ## 1.0.3 - 2026-12-13
 
 ### Interface

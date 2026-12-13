@@ -9,7 +9,8 @@ saturation with wow/flutter.
 Version 1.0 adds the master FX section with its own overlay, a 10-slot
 modulation matrix, additional envelope/LFO modulation sources and the final UI
 polish. Version 1.0.3 adds a reset button for the theme styling and makes the
-theme sliders update smoothly.
+theme sliders update smoothly. Version 1.0.4 gives polyPlaits its own VST3
+class ID, so it can be installed and used alongside polyBraids.
 
 ![polyPlaits](docs/screenshot-light.png)
 
@@ -104,7 +105,7 @@ colours can be styled independently in the settings overlay:
 
 ## Installation
 
-1. Download `polyPlaits-1.0.3-win64.zip` from the
+1. Download `polyPlaits-1.0.4-win64.zip` from the
    [releases](https://github.com/studioBischof/polyPlaits/releases) page.
 2. Unzip it and copy the `polyPlaits.vst3` folder to
    `C:\Program Files\Common Files\VST3`.

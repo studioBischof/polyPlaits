@@ -2,7 +2,15 @@
 
 VST3-/Standalone-Instrument auf Basis von Mutable Instruments **Plaits** mit
 Surge-**K35**-Filter und vollständiger Master-FX-Kette. Windows x64, JUCE 8,
-MSVC 2026. **Version 1.0.3**.
+MSVC 2026. **Version 1.0.4**.
+
+## Änderungen 1.0.4
+
+- **Eigene VST3-Class-ID**: polyPlaits verwendet jetzt `PLUGIN_CODE PPla`
+  statt des mit polyBraids geteilten `PBrD`. Beide Plugins können parallel
+  installiert und vom Host eindeutig unterschieden werden.
+- Projekte, die polyPlaits 1.0.3 oder älter verwendet haben, müssen das Plugin
+  nach dem Update einmal neu einfügen. Preset-Dateien sind nicht betroffen.
 
 ## Änderungen 1.0.3
 

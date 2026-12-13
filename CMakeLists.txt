@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MacroSix VERSION 1.0.3 LANGUAGES C CXX)
+project(MacroSix VERSION 1.0.4 LANGUAGES C CXX)
 
 # Experimental looping video background ("Video" theme). Off by default:
 # see docs/video-theme.md. Enabling it requires the packed frame blob from
@@ -82,7 +82,7 @@ juce_add_plugin(MacroSix
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     COPY_PLUGIN_AFTER_BUILD FALSE
     PLUGIN_MANUFACTURER_CODE Bjrn
-    PLUGIN_CODE PBrD
+    PLUGIN_CODE PPla
     FORMATS VST3 Standalone
     VST3_CATEGORIES "Instrument"
 )
