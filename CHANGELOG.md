@@ -1,6 +1,35 @@
 # Changelog
 
-## 1.0.0 — 2026-12-12
+## 1.0.2 - 2026-12-13
+
+### Interface
+
+- Per-theme GUI styling: **TEXT + LINES + FILLS** and **BACKGROUND** each have
+  brightness, tint (hue) and saturation and are stored separately for Atari,
+  inverse and dark. Switching themes loads that theme's values, nothing is
+  carried over; presets never contain GUI style. Theme and GUI style are
+  stored globally in `Documents\polyPlaits\ui\gui-state.json` and persist
+  across projects/instances, independent of the DAW project.
+- Fills (knob bodies, combo and button fields, slider greys, knob highlight)
+  follow the text/line tint, saturation and brightness.
+- Background brightness uses an absolute −100…100 scale (100 % = white,
+  −100 % = black) and starts at the brightness of each theme's background
+  colour. Saturation defaults: 45 % for text/lines/fills, 35 % for the
+  background.
+- Settings sliders show their value in place of the title while dragging, the
+  dim overlay is removed during adjustment, double-click resets to the theme
+  default, and Shift or the right mouse button enables fine adjustment.
+- The mod-matrix add-slot marker, inactive slot bars, level meter, toggle
+  handles and sequencer step indicators follow the tint.
+
+### Removed / experimental
+
+- The experimental **Video** theme and its embedded frame sequence were removed
+  from the build. The implementation is kept behind the `POLY_VIDEO_THEME`
+  CMake option (off by default) and documented in
+  [docs/video-theme.md](docs/video-theme.md).
+
+## 1.0.0 - 2026-12-12
 
 First feature-complete release.
 

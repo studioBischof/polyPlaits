@@ -75,13 +75,32 @@ polish.
   the top of the list
 - Resizable UI with keyboard shortcut, scope with a random cursive welcome
   animation before the first note
-- Settings overlay with theme, value-label mode, preset folder, rescan/open
-  folder, version, project link and the open-source credits
+- Settings overlay with theme, value-label mode, per-theme text/line/fill and
+  background tint, saturation & brightness, preset folder, rescan/open folder,
+  version, project link and the open-source credits
 - Dedicated **MASTER FX CHAIN** overlay with all master FX controls
+
+### GUI themes
+
+All three themes (Atari light, inverse, dark) share the layout, but their
+colours can be styled independently in the settings overlay:
+
+- **TEXT + LINES + FILLS** – hue (tint), saturation and brightness for labels,
+  section frames, slider greys and fills such as knob bodies, combo fields and
+  buttons.
+- **BACKGROUND** – per-theme brightness on a −100…100 % scale (100 % = white,
+  −100 % = black), hue and saturation for the page background.
+- Every style value is stored per theme: switching themes loads that theme's
+  values and never carries sliders over. Presets contain only sound
+  parameters, never GUI style. Theme and GUI style persist globally in
+  `Documents\polyPlaits\ui\gui-state.json`, independent of the DAW project.
+- Double-click a slider to reset it to the theme default, hold Shift or the
+  right mouse button for fine adjustment, and the current value replaces the
+  slider title while dragging.
 
 ## Installation
 
-1. Download `polyPlaits-1.0.0-win64.zip` from the
+1. Download `polyPlaits-1.0.2-win64.zip` from the
    [releases](https://github.com/studioBischof/polyPlaits/releases) page.
 2. Unzip it and copy the `polyPlaits.vst3` folder to
    `C:\Program Files\Common Files\VST3`.
@@ -101,8 +120,8 @@ If you ever need to restore the factory Init preset, delete or rename
 `Documents\polyPlaits\Presets` and reopen the plugin; it will be recreated from
 the built-in preset.
 
-Presets only contain sound parameters — theme and value-label settings stay
-untouched when you load one. The factory Init preset ships with a master FX
+Presets only contain sound parameters — theme, value-label and GUI style
+settings stay untouched when you load one. The factory Init preset ships with a master FX
 setting and the master FX chain switched off, so you can audition it clean and
 enable the chain when it fits. **Init** is always kept at the top of the preset
 list.
@@ -159,6 +178,7 @@ cmake --build build --config Release --target MacroSixRender
 
 - [Changelog](CHANGELOG.md) – release history and 1.0 highlights
 - [Development log (German)](docs/development-de.md) – feature history and design decisions
+- [Video theme (experimental, off by default)](docs/video-theme.md) – how the loop works and how to re-enable it
 
 ## Credits
 

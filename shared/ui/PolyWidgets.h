@@ -1332,7 +1332,8 @@ public:
         // In the two dark themes the handle stays translucent but uses a
         // darker grey; only the light (Atari) theme keeps the pale block.
         const auto handleFill = polytheme::activeTheme == 1
-                                    ? juce::Colour(0xffe4e4e4).withAlpha(0.50f)
+                                    ? stylizeTextColour(
+                                          juce::Colour(0xffe4e4e4)).withAlpha(0.50f)
                                     : dimText.withAlpha(0.50f);
         g.setColour(handleFill);
         g.fillRect(box);
@@ -1562,7 +1563,9 @@ public:
         const float height = bar.getHeight() * norm;
 
         // Atari theme: use the same grey as the slider fill instead of black.
-        g.setColour(polytheme::activeTheme == 1 ? juce::Colour(0xffb3b3b3) : accent);
+        g.setColour(polytheme::activeTheme == 1
+                        ? stylizeTextColour(juce::Colour(0xffb3b3b3))
+                        : accent);
         g.fillRect(bar.withTop(bar.getBottom() - height));
 
         if (clipHold > 0)
@@ -1731,7 +1734,13 @@ struct GuiSettingsTexts
     juce::String hint        { "Values still appear while holding shift or the right mouse button." };
     juce::String atari       { "Atari" };
     juce::String inverse     { "Inverse" };
+    juce::String video       { "Video" };
     juce::String dark        { "Dark" };
+    juce::String textStyle   { "TEXT + LINES + FILLS" };
+    juce::String backdrop    { "BACKGROUND" };
+    juce::String brightness  { "BRIGHTNESS" };
+    juce::String saturation  { "SATURATION" };
+    juce::String tint        { "TINT" };
     juce::String hidden      { "Hidden" };
     juce::String dragging    { "While Dragging" };
     juce::String folder      { "PRESET FOLDER" };
@@ -1740,7 +1749,7 @@ struct GuiSettingsTexts
     juce::String close       { "Close" };
 };
 
-inline constexpr int guiSettingsSchemaVersion = 3;
+inline constexpr int guiSettingsSchemaVersion = 8;
 
 inline juce::String guiSettingsTextsToJson(const GuiSettingsTexts& t)
 {
@@ -1752,7 +1761,13 @@ inline juce::String guiSettingsTextsToJson(const GuiSettingsTexts& t)
     root->setProperty("hint", t.hint);
     root->setProperty("atari", t.atari);
     root->setProperty("inverse", t.inverse);
+    root->setProperty("video", t.video);
     root->setProperty("dark", t.dark);
+    root->setProperty("textStyle", t.textStyle);
+    root->setProperty("backdrop", t.backdrop);
+    root->setProperty("brightness", t.brightness);
+    root->setProperty("saturation", t.saturation);
+    root->setProperty("tint", t.tint);
     root->setProperty("hidden", t.hidden);
     root->setProperty("dragging", t.dragging);
     root->setProperty("folder", t.folder);
@@ -1800,7 +1815,13 @@ inline GuiSettingsTexts loadGuiSettingsTexts(const juce::File& file,
         take("hint", texts.hint);
         take("atari", texts.atari);
         take("inverse", texts.inverse);
+        take("video", texts.video);
         take("dark", texts.dark);
+        take("textStyle", texts.textStyle);
+        take("backdrop", texts.backdrop);
+        take("brightness", texts.brightness);
+        take("saturation", texts.saturation);
+        take("tint", texts.tint);
         take("hidden", texts.hidden);
         take("dragging", texts.dragging);
         take("folder", texts.folder);
@@ -1859,6 +1880,131 @@ public:
         hintLabel.setJustificationType(juce::Justification::centredLeft);
         panel.addAndMakeVisible(hintLabel);
 
+        textStyleCaption.setText(texts.textStyle, juce::dontSendNotification);
+        styleCaptionLabel(textStyleCaption);
+        panel.addAndMakeVisible(textStyleCaption);
+
+        brightnessCaption.setText(texts.brightness, juce::dontSendNotification);
+        styleCaptionLabel(brightnessCaption);
+        panel.addAndMakeVisible(brightnessCaption);
+
+        tintCaption.setText(texts.tint, juce::dontSendNotification);
+        styleCaptionLabel(tintCaption);
+        panel.addAndMakeVisible(tintCaption);
+
+        textSaturationCaption.setText(texts.saturation,
+                                      juce::dontSendNotification);
+        styleCaptionLabel(textSaturationCaption);
+        panel.addAndMakeVisible(textSaturationCaption);
+
+        backdropCaption.setText(texts.backdrop, juce::dontSendNotification);
+        styleCaptionLabel(backdropCaption);
+        panel.addAndMakeVisible(backdropCaption);
+
+        backdropBrightnessCaption.setText(texts.brightness,
+                                          juce::dontSendNotification);
+        styleCaptionLabel(backdropBrightnessCaption);
+        panel.addAndMakeVisible(backdropBrightnessCaption);
+
+        backdropTintCaption.setText(texts.tint, juce::dontSendNotification);
+        styleCaptionLabel(backdropTintCaption);
+        panel.addAndMakeVisible(backdropTintCaption);
+
+        backdropSaturationCaption.setText(texts.saturation,
+                                          juce::dontSendNotification);
+        styleCaptionLabel(backdropSaturationCaption);
+        panel.addAndMakeVisible(backdropSaturationCaption);
+
+        auto setupTextSlider = [this](MacroSixSlider& s, double minimum,
+                                      double maximum, double initial)
+        {
+            s.setSliderStyle(juce::Slider::LinearHorizontal);
+            s.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+            s.setRange(minimum, maximum, 1.0);
+            s.setDisplayDecimals(0);
+            s.setDoubleClickReturnValue(true, initial);
+            s.setValue(initial, juce::dontSendNotification);
+            s.setPopupMenuEnabled(false);
+            s.setLookAndFeel(&squareLookAndFeel());
+            panel.addAndMakeVisible(s);
+        };
+
+        const auto tintText = [](double value)
+        {
+            return value < 0.0
+                       ? juce::String("Off")
+                       : juce::String(juce::roundToInt(value))
+                             + juce::String::fromUTF8("\xc2\xb0");
+        };
+
+        setupTextSlider(brightnessSlider, 40.0, 160.0, 100.0);
+        brightnessSlider.setValueSuffix("%");
+        brightnessSlider.setShowZeroCentre(true);
+        brightnessSlider.setShowZeroMarkerOnly(true);
+        brightnessSlider.setCentreValue(100.0);
+        brightnessSlider.onValueChange = [this] { notifyTextStyle(); };
+
+        setupTextSlider(tintSlider, -1.0, 360.0, -1.0);
+        tintSlider.textFromValueFunction = tintText;
+        tintSlider.onValueChange = [this] { notifyTextStyle(); };
+        tintSlider.updateText();
+
+        setupTextSlider(textSaturationSlider, 0.0, 100.0, 45.0);
+        textSaturationSlider.setValueSuffix("%");
+        textSaturationSlider.onValueChange = [this] { notifyTextStyle(); };
+
+        setupTextSlider(backdropBrightnessSlider, -100.0, 100.0, 100.0);
+        backdropBrightnessSlider.setValueSuffix("%");
+        backdropBrightnessSlider.onValueChange = [this] { notifyBackdropStyle(); };
+
+        setupTextSlider(backdropTintSlider, -1.0, 360.0, -1.0);
+        backdropTintSlider.textFromValueFunction = tintText;
+        backdropTintSlider.onValueChange = [this] { notifyBackdropStyle(); };
+        backdropTintSlider.updateText();
+
+        setupTextSlider(backdropSaturationSlider, 0.0, 100.0, 35.0);
+        backdropSaturationSlider.setValueSuffix("%");
+        backdropSaturationSlider.onValueChange = [this] { notifyBackdropStyle(); };
+
+        auto bindValueLabel = [this](MacroSixSlider& slider, juce::Label& label,
+                                     const juce::String& title)
+        {
+            label.setJustificationType(juce::Justification::centredLeft);
+
+            slider.onDragStart = [this, &slider, &label, title]
+            {
+                beginValueDisplay(slider, label, title);
+            };
+            slider.onDragEnd = [this] { endValueDisplay(); };
+            slider.onRightMouse = [this, &slider, &label, title](bool down)
+            {
+                if (down)
+                    beginValueDisplay(slider, label, title);
+                else
+                    endValueDisplay();
+            };
+        };
+
+        bindValueLabel(brightnessSlider, brightnessCaption, texts.brightness);
+        bindValueLabel(tintSlider, tintCaption, texts.tint);
+        bindValueLabel(textSaturationSlider, textSaturationCaption,
+                       texts.saturation);
+        bindValueLabel(backdropBrightnessSlider, backdropBrightnessCaption,
+                       texts.brightness);
+        bindValueLabel(backdropTintSlider, backdropTintCaption, texts.tint);
+        bindValueLabel(backdropSaturationSlider, backdropSaturationCaption,
+                       texts.saturation);
+
+        brightnessSlider.setTooltip(texts.textStyle + ": " + texts.brightness);
+        tintSlider.setTooltip(texts.textStyle + ": " + texts.tint);
+        textSaturationSlider.setTooltip(texts.textStyle + ": "
+                                        + texts.saturation);
+        backdropBrightnessSlider.setTooltip(texts.backdrop + ": "
+                                            + texts.brightness);
+        backdropTintSlider.setTooltip(texts.backdrop + ": " + texts.tint);
+        backdropSaturationSlider.setTooltip(texts.backdrop + ": "
+                                            + texts.saturation);
+
         auto setup = [this](juce::TextButton& button, const juce::String& text)
         {
             button.setButtonText(text);
@@ -1871,10 +2017,13 @@ public:
             panel.addAndMakeVisible(button);
         };
 
-        // Order: light theme first (default), then inverse, then the
-        // coloured dark theme.
+        // Order: light theme first (default), then inverse, the inverse
+        // variant with the video backdrop, and the coloured dark theme.
         setup(atariButton, texts.atari);
         setup(inverseButton, texts.inverse);
+#if POLY_VIDEO_THEME
+        setup(videoButton, texts.video);
+#endif
         setup(darkButton, texts.dark);
         setup(hideButton, texts.hidden);
         setup(dragButton, texts.dragging);
@@ -1884,6 +2033,9 @@ public:
 
         rescanButton.setTooltip("Reload the preset folder");
         openFolderButton.setTooltip("Show the preset folder in the file browser");
+#if POLY_VIDEO_THEME
+        videoButton.setTooltip("Inverse palette with the looping video backdrop");
+#endif
         rescanButton.onClick = [this] { if (onRescan) onRescan(); };
         openFolderButton.onClick = [this] { if (onOpenFolder) onOpenFolder(); };
 
@@ -1927,6 +2079,9 @@ public:
         darkButton.onClick = [this] { if (onThemeSelected) onThemeSelected(0); };
         atariButton.onClick = [this] { if (onThemeSelected) onThemeSelected(1); };
         inverseButton.onClick = [this] { if (onThemeSelected) onThemeSelected(2); };
+#if POLY_VIDEO_THEME
+        videoButton.onClick = [this] { if (onThemeSelected) onThemeSelected(3); };
+#endif
         hideButton.onClick = [this] { if (onNumbersModeSelected) onNumbersModeSelected(0); };
         dragButton.onClick = [this] { if (onNumbersModeSelected) onNumbersModeSelected(1); };
         closeButton.onClick = [this] { if (onClose) onClose(); };
@@ -1937,6 +2092,34 @@ public:
     std::function<void()> onClose;
     std::function<void()> onRescan;
     std::function<void()> onOpenFolder;
+    // Brightness in percent (40..160), saturation in percent (0..100) and
+    // tint hue in degrees; a negative hue means "Off".
+    std::function<void(float, float, float)> onTextStyleChanged;
+    // Same controls for the background; brightness on the -100..100 scale.
+    std::function<void(float, float, float)> onBackdropStyleChanged;
+
+    void setTextStyle(float brightnessPercent, float saturationPercent,
+                      float tintHue)
+    {
+        brightnessSlider.setValue(brightnessPercent, juce::dontSendNotification);
+        textSaturationSlider.setValue(saturationPercent,
+                                      juce::dontSendNotification);
+        tintSlider.setValue(tintHue, juce::dontSendNotification);
+        tintSlider.updateText();
+    }
+
+    void setBackdropStyle(float brightnessPercent, float defaultPercent,
+                          float saturationPercent, float tintHue)
+    {
+        backdropBrightnessSlider.setDoubleClickReturnValue(true,
+                                                            defaultPercent);
+        backdropBrightnessSlider.setValue(brightnessPercent,
+                                          juce::dontSendNotification);
+        backdropSaturationSlider.setValue(saturationPercent,
+                                          juce::dontSendNotification);
+        backdropTintSlider.setValue(tintHue, juce::dontSendNotification);
+        backdropTintSlider.updateText();
+    }
 
     // Version string and project page shown at the bottom of the panel.
     void setAboutInfo(const juce::String& versionText, const juce::String& url)
@@ -1977,6 +2160,9 @@ public:
         darkButton.setToggleState(themeIndex == 0, juce::dontSendNotification);
         atariButton.setToggleState(themeIndex == 1, juce::dontSendNotification);
         inverseButton.setToggleState(themeIndex == 2, juce::dontSendNotification);
+#if POLY_VIDEO_THEME
+        videoButton.setToggleState(themeIndex == 3, juce::dontSendNotification);
+#endif
         hideButton.setToggleState(numbersMode == 0, juce::dontSendNotification);
         dragButton.setToggleState(numbersMode == 1, juce::dontSendNotification);
 
@@ -1993,13 +2179,16 @@ public:
 
     void paint(juce::Graphics& g) override
     {
-        g.fillAll(juce::Colours::black.withAlpha(0.6f));
+        // While a colour slider is being dragged, leave the rest of the
+        // editor undimmed so the change can be judged on the real UI.
+        if (! adjustingStyle)
+            g.fillAll(juce::Colours::black.withAlpha(0.6f));
     }
 
     void resized() override
     {
         constexpr float virtWidth = 520.0f;
-        const float virtHeight = creditsVisible ? 560.0f : 460.0f;
+        const float virtHeight = creditsVisible ? 680.0f : 580.0f;
 
         // Same scale factor as the main page (1220 x 676), so the overlay
         // grows and shrinks exactly with the editor content.
@@ -2024,14 +2213,71 @@ public:
 
         auto themeRow = body.removeFromTop(30);
         constexpr int gap = 10;
+#if POLY_VIDEO_THEME
+        const int themeWidth = (themeRow.getWidth() - gap * 3) / 4;
+        atariButton.setBounds(themeRow.removeFromLeft(themeWidth));
+        themeRow.removeFromLeft(gap);
+        inverseButton.setBounds(themeRow.removeFromLeft(themeWidth));
+        themeRow.removeFromLeft(gap);
+        videoButton.setBounds(themeRow.removeFromLeft(themeWidth));
+        themeRow.removeFromLeft(gap);
+        darkButton.setBounds(themeRow);
+#else
         const int themeWidth = (themeRow.getWidth() - gap * 2) / 3;
         atariButton.setBounds(themeRow.removeFromLeft(themeWidth));
         themeRow.removeFromLeft(gap);
         inverseButton.setBounds(themeRow.removeFromLeft(themeWidth));
         themeRow.removeFromLeft(gap);
         darkButton.setBounds(themeRow);
+#endif
 
-        body.removeFromTop(26);
+        body.removeFromTop(14);
+
+        auto styleBlock = body.removeFromTop(110);
+        constexpr int styleGap = 20;
+        const int styleWidth = (styleBlock.getWidth() - styleGap) / 2;
+        auto textColumn = styleBlock.removeFromLeft(styleWidth);
+        styleBlock.removeFromLeft(styleGap);
+        auto backdropColumn = styleBlock;
+
+        auto layoutStyleColumn = [](juce::Rectangle<int> column,
+                                    juce::Label& caption,
+                                    juce::Label& brightnessLabel,
+                                    MacroSixSlider& brightness,
+                                    juce::Label& tintLabel,
+                                    MacroSixSlider& tint,
+                                    juce::Label& saturationLabel,
+                                    MacroSixSlider& saturation)
+        {
+            caption.setBounds(column.removeFromTop(14));
+            column.removeFromTop(6);
+
+            auto row = column.removeFromTop(26);
+            brightnessLabel.setBounds(row.removeFromLeft(80));
+            brightness.setBounds(row);
+
+            column.removeFromTop(6);
+
+            row = column.removeFromTop(26);
+            tintLabel.setBounds(row.removeFromLeft(80));
+            tint.setBounds(row);
+
+            column.removeFromTop(6);
+
+            row = column.removeFromTop(26);
+            saturationLabel.setBounds(row.removeFromLeft(80));
+            saturation.setBounds(row);
+        };
+
+        layoutStyleColumn(textColumn, textStyleCaption, brightnessCaption,
+                          brightnessSlider, tintCaption, tintSlider,
+                          textSaturationCaption, textSaturationSlider);
+        layoutStyleColumn(backdropColumn, backdropCaption,
+                          backdropBrightnessCaption, backdropBrightnessSlider,
+                          backdropTintCaption, backdropTintSlider,
+                          backdropSaturationCaption, backdropSaturationSlider);
+
+        body.removeFromTop(14);
         numbersCaption.setBounds(body.removeFromTop(14));
         body.removeFromTop(8);
 
@@ -2103,16 +2349,95 @@ public:
 private:
     juce::Rectangle<int> visiblePanelBounds;
 
+    void notifyTextStyle()
+    {
+        updateActiveValue();
+
+        if (onTextStyleChanged != nullptr)
+            onTextStyleChanged((float) brightnessSlider.getValue(),
+                               (float) textSaturationSlider.getValue(),
+                               (float) tintSlider.getValue());
+    }
+
+    void notifyBackdropStyle()
+    {
+        updateActiveValue();
+
+        if (onBackdropStyleChanged != nullptr)
+            onBackdropStyleChanged(
+                (float) backdropBrightnessSlider.getValue(),
+                (float) backdropSaturationSlider.getValue(),
+                (float) backdropTintSlider.getValue());
+    }
+
+    void beginValueDisplay(MacroSixSlider& slider, juce::Label& label,
+                           const juce::String& title)
+    {
+        activeValueSlider = &slider;
+        activeValueLabel = &label;
+        activeValueTitle = title;
+        label.setText(slider.getTextFromValue(slider.getValue()),
+                      juce::dontSendNotification);
+        setAdjustingStyle(true);
+    }
+
+    void endValueDisplay()
+    {
+        if (activeValueLabel != nullptr)
+            activeValueLabel->setText(activeValueTitle,
+                                      juce::dontSendNotification);
+
+        activeValueSlider = nullptr;
+        activeValueLabel = nullptr;
+        activeValueTitle.clear();
+        setAdjustingStyle(false);
+    }
+
+    void updateActiveValue()
+    {
+        if (activeValueSlider != nullptr && activeValueLabel != nullptr)
+            activeValueLabel->setText(
+                activeValueSlider->getTextFromValue(
+                    activeValueSlider->getValue()),
+                juce::dontSendNotification);
+    }
+
+    void setAdjustingStyle(bool shouldAdjust)
+    {
+        if (adjustingStyle != shouldAdjust)
+        {
+            adjustingStyle = shouldAdjust;
+            repaint();
+        }
+    }
+
     juce::Label title;
     juce::Label themeCaption;
+    juce::Label textStyleCaption;
+    juce::Label brightnessCaption;
+    juce::Label tintCaption;
+    juce::Label textSaturationCaption;
+    juce::Label backdropCaption;
+    juce::Label backdropBrightnessCaption;
+    juce::Label backdropTintCaption;
+    juce::Label backdropSaturationCaption;
     juce::Label numbersCaption;
     juce::Label folderCaption;
     PolyOverlayPanel panel;
     juce::TextButton darkButton;
     juce::TextButton atariButton;
     juce::TextButton inverseButton;
+#if POLY_VIDEO_THEME
+    juce::TextButton videoButton;
+#endif
     juce::TextButton hideButton;
     juce::TextButton dragButton;
+    MacroSixSlider brightnessSlider;
+    MacroSixSlider tintSlider;
+    MacroSixSlider textSaturationSlider;
+    MacroSixSlider backdropBrightnessSlider;
+    MacroSixSlider backdropTintSlider;
+    MacroSixSlider backdropSaturationSlider;
     FlashTextButton rescanButton;
     FlashTextButton openFolderButton;
     FlashTextButton closeButton;
@@ -2125,6 +2450,10 @@ private:
     std::array<juce::Label, 6> creditLines;
     bool creditsVisible = false;
     int creditLineCount = 0;
+    bool adjustingStyle = false;
+    MacroSixSlider* activeValueSlider = nullptr;
+    juce::Label* activeValueLabel = nullptr;
+    juce::String activeValueTitle;
 };
 
 // Two section titles side by side; the active one is underlined and the rest
@@ -2167,7 +2496,8 @@ public:
         if (getToggleState())
             g.setColour(polytheme::text);
         else
-            g.setColour(juce::Colour(0xffb3b3b3).withAlpha(0.55f));
+            g.setColour(stylizeTextColour(
+                juce::Colour(0xffb3b3b3)).withAlpha(0.55f));
 
         g.fillRect(bar);
     }
@@ -2193,9 +2523,10 @@ public:
         const auto r = getLocalBounds().toFloat().reduced(1.0f);
         const float dashes[] = { 6.0f, 4.0f };
 
-        // Fixed grey, no hover change: the pointer must not alter the outline
-        // or the plus icon.
-        g.setColour(juce::Colour(0xffb3b3b3));
+        // Dimmed palette tone, no hover change: the pointer must not alter the
+        // outline or the plus icon. Goes through the font/line styling so the
+        // placeholder follows a custom tint like the rest of the matrix.
+        g.setColour(stylizeTextColour(juce::Colour(0xffb3b3b3)));
         g.drawDashedLine(juce::Line<float>(r.getTopLeft(), r.getTopRight()),
                          dashes, 2, 1.2f);
         g.drawDashedLine(juce::Line<float>(r.getTopRight(), r.getBottomRight()),
@@ -2490,8 +2821,9 @@ public:
                 // Skipped step: pale grey on the light panel, a darker grey on
                 // the dark ones so it stays below the active accent.
                 const bool darkPanel = background.getPerceivedBrightness() < 0.5f;
-                g.setColour(darkPanel ? juce::Colour(0xff2b2b2b)
-                                      : juce::Colour(0xffe4e4e4));
+                g.setColour(darkPanel
+                                ? stylizeTextColour(juce::Colour(0xff2b2b2b))
+                                : stylizeTextColour(juce::Colour(0xffe4e4e4)));
                 g.fillRect(box);
             }
             else if (i == active)

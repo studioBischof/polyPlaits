@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MacroSix VERSION 1.0.0 LANGUAGES C CXX)
+project(MacroSix VERSION 1.0.2 LANGUAGES C CXX)
+
+# Experimental looping video background ("Video" theme). Off by default:
+# see docs/video-theme.md. Enabling it requires the packed frame blob from
+# tools/pack-theme-video.ps1.
+option(POLY_VIDEO_THEME "Build the experimental video background theme" OFF)
 
 # Shared UI code. The subtree copy is used for normal clones; the sibling
 # folder remains a fallback for the development checkout.
@@ -48,6 +53,23 @@ if (MACROSIX_PRESET_FILES)
     juce_add_binary_data(MacroSixPresets SOURCES ${MACROSIX_PRESET_FILES})
 endif()
 
+# Ping-pong frame blob for the experimental "Video" GUI theme. The theme is
+# disabled by default; regenerate the blob with tools/pack-theme-video.ps1 and
+# configure with -DPOLY_VIDEO_THEME=ON to build it in.
+if (POLY_VIDEO_THEME)
+    if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/resources/theme/forest_960.bin")
+        message(FATAL_ERROR
+            "POLY_VIDEO_THEME=ON requires resources/theme/forest_960.bin. "
+            "Run tools/pack-theme-video.ps1 first (see docs/video-theme.md).")
+    endif()
+
+    juce_add_binary_data(PlaitsThemeFrames
+        NAMESPACE PlaitsTheme
+        HEADER_NAME PlaitsThemeData.h
+        SOURCES resources/theme/forest_960.bin
+    )
+endif()
+
 juce_add_plugin(MacroSix
     COMPANY_NAME "studioBischof"
     PRODUCT_NAME "polyPlaits"
@@ -81,6 +103,7 @@ target_include_directories(MacroSix PRIVATE
 
 target_compile_definitions(MacroSix PRIVATE
     POLY_VERSION_STRING="${PROJECT_VERSION}"
+    POLY_VIDEO_THEME=$<BOOL:${POLY_VIDEO_THEME}>
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
@@ -98,6 +121,10 @@ target_link_libraries(MacroSix PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags
 )
+
+if (POLY_VIDEO_THEME)
+    target_link_libraries(MacroSix PRIVATE PlaitsThemeFrames)
+endif()
 
 # Deploy the built VST3 bundle to the shared Bitwig scan folder after every build.
 # The helper script renames a locked bundle aside (Windows keeps a loaded DLL
@@ -134,6 +161,7 @@ target_include_directories(MacroSixRender PRIVATE
 
 target_compile_definitions(MacroSixRender PRIVATE
     POLY_VERSION_STRING="${PROJECT_VERSION}"
+    POLY_VIDEO_THEME=$<BOOL:${POLY_VIDEO_THEME}>
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_REPORT_APP_USAGE=0
@@ -149,3 +177,7 @@ target_link_libraries(MacroSixRender PRIVATE
     juce::juce_gui_extra
     juce::juce_recommended_config_flags
 )
+
+if (POLY_VIDEO_THEME)
+    target_link_libraries(MacroSixRender PRIVATE PlaitsThemeFrames)
+endif()

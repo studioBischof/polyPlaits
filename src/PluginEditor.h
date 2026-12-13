@@ -10,6 +10,9 @@
 #include "ui/PresetDialog.h"
 #include "ui/UiSectionBuilder.h"
 #include "MasterFxOverlay.h"
+#if POLY_VIDEO_THEME
+#include "VideoBackdrop.h"
+#endif
 
 using namespace polyui;
 
@@ -67,6 +70,9 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+#if POLY_VIDEO_THEME
+    void visibilityChanged() override;
+#endif
     void toggleTheme();
 
     juce::String selectedPresetName() const;
@@ -89,6 +95,9 @@ private:
 
     juce::File presetDirectory() const;
     juce::File selectedPresetFile() const;
+    juce::File guiStateFile() const;
+    void loadGuiState();
+    void saveGuiState();
     void refreshPresetList();
     bool selectPresetByName(const juce::String& fileName);
     juce::String presetKey(const juce::File& file) const;
@@ -110,6 +119,10 @@ private:
     MacroSixAudioProcessor& processor;
 
     MacroSixContent content;
+#if POLY_VIDEO_THEME
+    // Sits behind the content and is only visible in the video theme.
+    std::unique_ptr<VideoBackdrop> videoBackdrop;
+#endif
     FullscreenButton fullscreenButton;
     LogoLabel titleLabel;
     LogoLabel subtitleLabel;
