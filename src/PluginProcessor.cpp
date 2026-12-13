@@ -31,6 +31,16 @@ constexpr int kModAmountDestLast = kModAmountDestFirst + 9;
 constexpr int kModTapeDestFirst = 36;
 constexpr int kModTapeDestLast = kModTapeDestFirst + 10;
 
+// The OB-Xd 2-pole bandpass returns 0.5 * y1 while lowpass/highpass return
+// unity. Compensate its passband level so it matches the other topologies and
+// Drive does not have to be maxed out. +6 dB = 2.0.
+constexpr float kBandpassMakeup = 2.0f;
+
+// Poly voices are panned with an equal-power law, so a centred voice puts
+// 0.707 into each channel. Paraphonic is mono; use the same centre gain so
+// switching modes does not jump +3 dB.
+constexpr float kMonoPanGain = 0.70710678f;
+
 struct ModEntry
 {
     const char* name;
@@ -3446,6 +3456,9 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
             float paraInput = 0.0f;
 
             const float driveG = driveGainSmooth.getNextValue();
+            const float filterMakeup =
+                activeFilterType == (int) sst::filters::fut_obxd_2pole_bp
+                    ? kBandpassMakeup : 1.0f;
 
             for (int vi = 0; vi < maxVoices; ++vi)
             {
@@ -3512,7 +3525,7 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
                             filterPtr(&v.filterState, _mm_set1_ps(sample * driveG));
                         alignas(16) float filtered[4];
                         _mm_store_ps(filtered, y);
-                        sample = filtered[0];
+                        sample = filtered[0] * filterMakeup;
                     }
                     else
                     {
@@ -3632,7 +3645,7 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
                             filterPtr(&paraFilterState, _mm_set1_ps(paraInput * driveG));
                         alignas(16) float filteredValues[4];
                         _mm_store_ps(filteredValues, y);
-                        filtered = filteredValues[0];
+                        filtered = filteredValues[0] * filterMakeup;
                     }
                     else
                     {
@@ -3653,9 +3666,10 @@ void MacroSixAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
                     pushScopeSample(scopePost ? filtered : paraInput);
                 }
 
-                // Paraphonic voice: no global pan offset any more.
-                l = filtered;
-                r = filtered;
+                // Paraphonic is mono, but uses the same equal-power centre
+                // gain as a centred poly voice.
+                l = filtered * kMonoPanGain;
+                r = filtered * kMonoPanGain;
             }
 
             const float fade = presetFadeSmooth.getNextValue();
